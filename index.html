@@ -70,6 +70,8 @@ dialog::backdrop{background:rgba(60,55,48,.42)}
 .pal button img{width:100%;aspect-ratio:1.3;object-fit:contain;background:var(--sw);border-radius:4px}
 .pal button b{font-size:11px;font-weight:600}.pal button small{font-size:9px;color:var(--mu);line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .pal.p3{grid-template-columns:repeat(3,1fr)}
+.grp-div{height:1px;background:var(--ln);margin:10px 0 6px}
+.subh{font-size:11px;color:var(--ac2);font-weight:600;margin:9px 0 2px}
 .ctxmenu{position:fixed;z-index:9999;background:var(--pn);border:1px solid var(--ln);border-radius:8px;box-shadow:0 10px 30px rgba(50,40,25,.22);padding:4px;min-width:150px}
 .ctxmenu .cmi{padding:6px 12px;border-radius:5px;cursor:pointer;font-size:12px;color:var(--tx);white-space:nowrap}
 .ctxmenu .cmi:hover{background:var(--pn2)}
@@ -136,7 +138,16 @@ body.en .pal button small{font-size:11px;color:var(--tx);font-weight:600;white-s
 <main><canvas id="cv"></canvas><div id="hint"></div><div id="busy">渲染中…</div></main>
 
 <aside>
-  <details open><summary>版片 Pattern piece <small>导入 DXF，逐片做纹样</small></summary><div class="sec">
+  <details open><summary>① 画布 Canvas <small>先选做什么</small></summary><div class="sec">
+    <div class="row"><span class="l">做什么 Mode</span><div class="seg"><button data-cmode="repeat">连续花型 Repeating</button><button data-cmode="piece">版片 Pattern piece</button></div></div>
+    <div class="r-repeat">
+    <div class="row"><span class="l">连续方式</span><div class="seg"><button data-mode="four">四方连续 All-over</button><button data-mode="border">二方连续 Border</button></div></div>
+    <div class="row only-four"><span class="l">重复方式 Repeat</span><select id="repeat">
+      <option value="straight">平接 Straight</option><option value="halfdrop">半错位 Half drop</option><option value="brick">砖块式 Brick</option></select></div>
+    <div class="row"><span class="l">尺寸预设 Preset</span><select id="preset"></select></div>
+    <div class="row"><span class="l">宽 × 高 (mm)</span><input type="number" id="uW" min="5" step="1"> × <input type="number" id="uH" min="2" step="1"></div>
+  </div>
+    <div class="r-pieceblk">
     <div class="row"><button id="dxfLoad" class="primary" style="flex:1">导入 CLO 版片 (DXF)…</button><button id="pieceEnter" style="flex:0 0 auto" title="回到版片模式">版片</button></div>
     <div class="row"><span class="l">比例 Scale ×</span><input type="number" id="dxfScale" value="1" step="0.1" min="0.01"><span class="l" style="width:auto">DXF→mm，通常 1</span></div>
     <div class="note">只读外轮廓。多个版片会一片一片列在下面，点一片就切到那一片单独编辑。</div>
@@ -145,25 +156,28 @@ body.en .pal button small{font-size:11px;color:var(--tx);font-weight:600;white-s
     <div class="row r-piece"><label class="chk"><input type="checkbox" id="pieceMirror">没检测到对称片的，也额外导出一份镜像（成对的片会自动镜像）</label></div>
     <div class="row r-piece"><button id="pieceExit" style="flex:1">退出版片模式 Exit</button><button id="pieceClear" style="flex:1">清除版片 Clear</button></div>
     <input type="file" id="dxfIn" accept=".dxf,.DXF" hidden>
+  </div>
   </div></details>
 
-  <details open><summary>做法 Treatment <small id="styleTarget"></small></summary><div class="sec">
+  <details open><summary>② 做法 Treatment <small id="styleTarget"></small></summary><div class="sec">
+    <div class="subh">全局基准 Base gauge（整张图所有线）</div>
     <div class="row"><span class="l">全部线粗 All threads mm</span><input type="number" id="gThread" title="整张图所有线的基础粗细；只改选中的线请用下面的「粗细 ×」" min="0.02" step="0.01"><span class="l" style="width:auto">全部钩针 All hooks</span><input type="number" id="gHook" title="整张图所有针的基础大小；只改选中的线请用下面的「针大小 ×」" min="0.1" step="0.05"></div>
     <div class="note">默认 40 号左右的细蕾丝线（约 0.3 mm）配 0.75 mm 钩针，所有做法按这个比例。先用钢笔画结构线，选中后点下面的做法把它转化成线。</div>
     <div class="pal p3" id="linePal"></div>
     <div class="info" id="lineTip"></div>
     <div class="row"><button id="btnConvAll" style="flex:1">把还没转化的结构线全部转化 Convert all</button></div>
-    <div class="row"><span class="l">线材 Yarn</span><select id="stYarn"></select></div>
-    <div class="row"><span class="l">线色 Colour</span><input type="color" id="stColor"><span class="l" style="width:auto">选中线的粗细 ×</span><input type="number" id="stThick" min="0.05" max="4" step="0.05"></div>
-    <div class="row"><span class="l">选中线的针大小 ×</span><input type="number" id="stSS" min="0.05" max="4" step="0.05" title="只放大缩小这条线的针（锁针长度、针高、扇子大小），线粗不变"></div>
+    <div class="subh">选中线 Selected line（先选中再调）</div>
+    <div class="row"><span class="l">线材 Yarn</span><select id="stYarn"></select><input type="color" id="stColor" title="线色 Colour"></div>
+    <div class="row"><span class="l">粗细 Thickness ×</span><input type="number" id="stThick" min="0.05" max="4" step="0.05" title="相对全局线粗，放大缩小这条线"><span class="l" style="width:auto">针大小 Stitch ×</span><input type="number" id="stSS" min="0.05" max="4" step="0.05" title="相对全局钩针，放大缩小这条线的针（线粗不变）"></div>
     <div class="row"><span class="l">光泽 Sheen</span><input type="range" id="stSheen" min="0" max="1" step="0.05"></div>
+    <div class="row"><span class="l">粗细变化 Width vary</span><input type="range" id="stVary" min="0" max="1" step="0.05" title="让这条线沿着走向有自然的粗细起伏，开放端渐细"></div>
     <div class="row"><span class="l">加一圈的花样 Round</span><select id="roundLt"></select></div>
     <div class="row"><button id="btnRoundOut" class="primary" style="flex:1">向外加一圈 Add outside</button><button id="btnRoundIn" style="flex:1">向内加一圈 Add inside</button></div>
     <div class="note">选中一条线（闭合的最好），选一种花样，往外或往里加一圈；新的一圈会被选中，接着点就能一圈圈加下去，每圈可以换不同的花样。短针、中长针、长针、长长针会真的钩进上一圈，针数自动加减。</div>
     <div class="row"><button id="btnFlipRow" style="flex:1" title="针或扇形往线的另一侧长 Grow to the other side">翻面 Flip side</button></div>
   </div></details>
 
-  <details open><summary>针 Stitch <small>钩针线的细节</small></summary><div class="sec">
+  <details><summary>③ 针 Stitch <small>钩针细节（进阶）</small></summary><div class="sec">
     <div class="pal" id="stitchPal"></div>
     <div class="info" id="stitchTip"></div>
     <div class="r-st">
@@ -178,7 +192,7 @@ body.en .pal button small{font-size:11px;color:var(--tx);font-weight:600;white-s
     <div class="row"><button id="btnRound" style="flex:1">放一朵花：起针环 + 第一圈 Start a round</button></div>
   </div></details>
 
-  <details open id="fillSec"><summary>区域填充 Fill <small id="fillTarget"></small></summary><div class="sec">
+  <details open id="fillSec"><summary>④ 区域填充 Fill <small id="fillTarget"></small></summary><div class="sec">
     <div class="pal p3" id="fillPal"></div>
     <div class="row"><button id="btnMotif" style="flex:1" title="选中的线（带各自的做法）变成一个小单元，用填充工具铺满区域">用选中的线做一个单元 Make tile from selection</button></div>
     <div class="info" id="fillTip"></div>
@@ -192,25 +206,13 @@ body.en .pal button small{font-size:11px;color:var(--tx);font-weight:600;white-s
     </div>
   </div></details>
 
-  <details open><summary>单元 Unit <small>连续方式和尺寸</small></summary><div class="sec">
-    <div class="row"><span class="l">连续方式</span><div class="seg"><button data-mode="four">四方连续 All-over</button><button data-mode="border">二方连续 Border</button></div></div>
-    <div class="row only-four"><span class="l">重复方式 Repeat</span><select id="repeat">
-      <option value="straight">平接 Straight</option><option value="halfdrop">半错位 Half drop</option><option value="brick">砖块式 Brick</option></select></div>
-    <div class="row"><span class="l">尺寸预设 Preset</span><select id="preset"></select></div>
-    <div class="row"><span class="l">宽 × 高 (mm)</span><input type="number" id="uW" min="5" step="1"> × <input type="number" id="uH" min="2" step="1"></div>
-  </div></details>
-
-
-
-  <details open><summary>素材库 Library <small>存蕾丝单元，放到版片上</small></summary><div class="sec">
+  <details open><summary>⑤ 素材 Assets <small>素材库 + PNG 图案</small></summary><div class="sec">
     <div class="row"><button id="libSave" class="primary" style="flex:1">把选中的存入素材库 Save selection</button></div>
     <div class="note">点一个素材 = 放到画布中心；再用选择工具移动、旋转、复制排列。双击改名。</div>
     <div id="libGrid" class="libgrid"></div>
     <div class="row"><button id="libExport" style="flex:1">导出素材库 Export</button><button id="libImport" style="flex:1">导入 Import</button></div>
     <input type="file" id="libIn" accept=".json,application/json" hidden>
-  </div></details>
-
-  <details open><summary>图案素材 Image stamps <small>导入 PNG 当蕾丝单元</small></summary><div class="sec">
+  <div class="grp-div"></div>
     <div class="row"><button id="stampLoad" class="primary" style="flex:1">导入 PNG 素材 Import PNG</button></div>
     <div class="note">把 PNG（例如用右键「导出为资产」存下的图案）摆到画布上当现成蕾丝单元，再用钢笔在它们之间画线、转成钩针搭桥做细节。拖动移动，拖右下角蓝点缩放。</div>
     <div id="stampGrid" class="libgrid"></div>
@@ -218,19 +220,7 @@ body.en .pal button small{font-size:11px;color:var(--tx);font-weight:600;white-s
     <input type="file" id="stampIn" accept="image/png,image/*" multiple hidden>
   </div></details>
 
-
-  <details open><summary>描图底图 Reference <small>只用来描图，不会导出</small></summary><div class="sec">
-    <div class="row"><button id="refLoad" style="flex:1">导入图片 Import image</button><button id="refPaste" style="flex:1" title="也可以直接按 Ctrl+V，或把图片拖到画布上">粘贴 Paste</button><button id="refDel">移除 Remove</button></div>
-    <div class="note">截图或复制的图片可以直接 Ctrl+V 粘贴进来，也可以把图片文件拖到画布上。</div>
-    <div class="row"><label class="chk"><input type="checkbox" id="refShow">显示 Show</label><label class="chk"><input type="checkbox" id="refTop">盖在蕾丝上面 On top</label></div>
-    <div class="row"><span class="l">透明度 Opacity</span><input type="range" id="refOp" min="0.05" max="1" step="0.05"></div>
-    <div class="row"><span class="l">宽度 Width mm</span><input type="number" id="refW" step="1" min="1"></div>
-    <div class="row"><span class="l">位置 X Y mm</span><input type="number" id="refX" step="1"><input type="number" id="refY" step="1"></div>
-    <div class="row"><button id="refFit" style="flex:1">铺满单元 Fit unit</button><button id="refMove" style="flex:1">拖动底图 Move</button></div>
-  </div></details>
-<input type="file" id="refIn" accept="image/*" hidden>
-
-  <details open><summary>对称 Symmetry <small>新路径和选中路径</small></summary><div class="sec">
+  <details><summary>⑥ 对称与变换 Symmetry &amp; Transform</summary><div class="sec">
     <div class="row"><span class="l">方式 Type</span><select id="symType">
       <option value="none">无 None</option><option value="mx">左右镜像 Mirror ↔</option><option value="my">上下镜像 Mirror ↕</option>
       <option value="m4">四向镜像 Mirror 4-way</option><option value="rot">旋转 Rotate</option><option value="kal">旋转加镜像 Kaleidoscope</option></select></div>
@@ -239,20 +229,29 @@ body.en .pal button small{font-size:11px;color:var(--tx);font-weight:600;white-s
     <div class="row"><button id="btnSymUnit" style="flex:1">单元中心 Unit centre</button><button id="btnSymPick" style="flex:1">点击设定 Pick</button></div>
     <div class="row"><button id="btnOutline" style="flex:1" title="把选中的线连同对称副本合起来，只取最外面一圈，生成新的结构线">提取外轮廓 Extract outline</button><button id="btnExpand" style="flex:1" title="对称副本变成一条条独立的线">展开副本 Expand</button></div>
     <div class="note">提取外轮廓：选中的线（含对称出来的副本）合成一个图案，只取最外面一圈，生成新的结构线，原来的线不动。</div>
-  </div></details>
-
-  <details open id="tfSec"><summary>变换 Transform</summary><div class="sec">
-    <div class="row"><span class="l">缩放 Scale %</span><input type="number" id="tfScale" value="100" step="5"><button id="btnScale">应用</button></div>
+  <div class="grp-div"></div>
+    <div id="tfSec"><div class="row"><span class="l">缩放 Scale %</span><input type="number" id="tfScale" value="100" step="5"><button id="btnScale">应用</button></div>
     <div class="row"><span class="l">旋转 Rotate °</span><input type="number" id="tfRot" value="15" step="5"><button id="btnRot">应用</button></div>
     <div class="row"><button id="btnFlipH" style="flex:1">水平翻转 Flip ↔</button><button id="btnFlipV" style="flex:1">垂直翻转 Flip ↕</button></div>
     <div class="row"><button id="btnGroup" style="flex:1">组合 Group</button><button id="btnUngroup" style="flex:1">解组 Ungroup</button></div>
     <div class="row"><button id="btnDup" style="flex:1">复制 Duplicate</button><button id="btnClose" style="flex:1">闭合/断开 Close/Open</button></div>
-    <div class="row"><button id="btnUp" style="flex:1">上移 Up</button><button id="btnDown" style="flex:1">下移 Down</button><button id="btnDel" style="flex:1">删除 Delete</button></div>
+    <div class="row"><button id="btnUp" style="flex:1">上移 Up</button><button id="btnDown" style="flex:1">下移 Down</button><button id="btnDel" style="flex:1">删除 Delete</button></div></div>
   </div></details>
 
-  <details open><summary>图层 Layers <small>上面的盖住下面的</small></summary><div class="sec"><div id="layers"></div><div class="note">双击名字可改名。立体渲染时，高的线会自然压在低的线上面。</div></div></details>
+  <details><summary>⑦ 描图底图 Reference <small>只描图，不导出</small></summary><div class="sec">
+    <div class="row"><button id="refLoad" style="flex:1">导入图片 Import image</button><button id="refPaste" style="flex:1" title="也可以直接按 Ctrl+V，或把图片拖到画布上">粘贴 Paste</button><button id="refDel">移除 Remove</button></div>
+    <div class="note">截图或复制的图片可以直接 Ctrl+V 粘贴进来，也可以把图片文件拖到画布上。</div>
+    <div class="row"><label class="chk"><input type="checkbox" id="refShow">显示 Show</label><label class="chk"><input type="checkbox" id="refTop">盖在蕾丝上面 On top</label></div>
+    <div class="row"><span class="l">透明度 Opacity</span><input type="range" id="refOp" min="0.05" max="1" step="0.05"></div>
+    <div class="row"><span class="l">宽度 Width mm</span><input type="number" id="refW" step="1" min="1"></div>
+    <div class="row"><span class="l">位置 X Y mm</span><input type="number" id="refX" step="1"><input type="number" id="refY" step="1"></div>
+    <div class="row"><button id="refFit" style="flex:1">铺满单元 Fit unit</button><button id="refMove" style="flex:1">拖动底图 Move</button></div>
+  </div></details>
+  <input type="file" id="refIn" accept="image/*" hidden>
 
-  <details open><summary>导出设置 Export</summary><div class="sec">
+  <details open><summary>⑧ 图层 Layers <small>上面盖下面</small></summary><div class="sec"><div id="layers"></div><div class="note">双击名字可改名。立体渲染时，高的线会自然压在低的线上面。</div></div></details>
+
+  <details><summary>⑨ 导出设置 Export</summary><div class="sec">
     <div class="row"><span class="l">单元宽度像素</span><select id="exPx"><option value="1024">1024 px</option><option value="2048">2048 px</option><option value="4096">4096 px</option></select></div>
     <div class="row"><span class="l">法线强度 Strength</span><input type="range" id="exStrength" min="0.2" max="3" step="0.1"></div>
     <div class="row"><label class="chk"><input type="checkbox" id="exFlip">翻转绿通道（DirectX 格式）Flip green</label></div>
@@ -803,14 +802,15 @@ function geomRaw(p,depth=0){const R=p.row,base=R&&R.kind==='row'&&R.base?getPath
   const prims=[],copies=[],Y=yarnOf(p),r=Y.r,gg={r},mats=symMats(p.sym);
   mats.forEach((m,mi)=>{const cp={tops:[],anch:[],ctr:[],ring:null,w:0};copies.push(cp);if(!R||R.lt==='none'||p.nodes.length<2)return;
     const nodes=xfNodes(m,p.nodes),pts=flattenNodes(nodes,p.closed,.25);if(pts.length<2)return;const line0=mkLine(pts,p.closed),L=line0.len;if(L<1e-6)return;
+    const soft=(R.kind==='lace'&&!EMB_STROKE.has(R.lt))||(R.kind==='chain'&&R.lt==='cord');const snodes=soft?softenCorners(nodes,p.closed,r*2.2):nodes,spts=soft?flattenNodes(snodes,p.closed,.25):pts;
     const rng=rnd(hashStr(p.id)+mi*7919),curves=[];
     let sgn=R.flip?-1:1;if(p.closed){const c=centroid(pts),q=line0.at(0);if((q.x-c.x)*q.nx+(q.y-c.y)*q.ny<0)sgn=-sgn}
     if(R.kind==='ring'){let cx=0,cy=0;for(const q of pts){cx+=q.x;cy+=q.y}cx/=pts.length;cy/=pts.length;let rr=0;for(const q of pts)rr+=Math.hypot(q.x-cx,q.y-cy);rr/=pts.length;cp.ring={cx,cy,r:rr};
       for(let k=0;k<2;k++){const P=[];for(let s=0;s<L;s+=.25){const q=line0.at(s),dx=q.x-cx,dy=q.y-cy,l=Math.hypot(dx,dy)||1,o=(k-.5)*r*.9;P.push([q.x+dx/l*o,q.y+dy/l*o,r*(1.25+k*.5)+.25*r*Math.sin(s/Math.max(rr,.1)*3+k*2)])}curves.push({pts:P,closed:true})}}
-    else if(R.kind==='lace'){if(EMB_STROKE.has(R.lt))embStroke(R.lt,nodes,pts,p.closed,Y,prims,rng,embPrm(Y));else{const line=mkLine(pts,p.closed,Math.min(L*.1,r*4));curves.push(...laceCurves(R.lt,{line,closed:p.closed,sg:sgn},Y,rng))}}
+    else if(R.kind==='lace'){if(EMB_STROKE.has(R.lt))embStroke(R.lt,nodes,pts,p.closed,Y,prims,rng,embPrm(Y));else{const line=mkLine(spts,p.closed,Math.min(L*.1,r*4));curves.push(...laceCurves(R.lt,{line,closed:p.closed,sg:sgn},Y,rng))}}
     else{const unit=R.kind==='chain'?unitLen(R.lt):stitchW(),n=R.auto?Math.max(1,Math.round(L/unit)):R.st.length;if(!n)return;
-      const line=mkLine(pts,p.closed,Math.min(L/n*.6,L*.2)),ln={line,closed:p.closed};
-      const types=R.auto?autoTypes(R.lt,n):R.st.map(q=>q.t),pos=stPositions(nodes,pts,p.closed,line,n),w=L/n;cp.w=w;
+      const line=mkLine(spts,p.closed,Math.min(L/n*.6,L*.2)),ln={line,closed:p.closed};
+      const types=R.auto?autoTypes(R.lt,n):R.st.map(q=>q.t),pos=stPositions(snodes,spts,p.closed,line,n),w=L/n;cp.w=w;
       const guide=pos.map(s=>{const q=line.at(s),[nx,ny]=unitN(q);return{x:q.x,y:q.y,tx:q.tx,ty:q.ty,nx:nx*sgn,ny:ny*sgn,ln:{...ln,s}}});
       let BT=null,ring=null;if(bg){const bc=bg.copies[bg.copies.length===mats.length?mi:0];if(bc){if(bc.ring)ring=bc.ring;else if(bc.tops.length)BT=bc.tops}}
       if(R.kind==='row'&&BT&&!p.closed){const mid=guide[n>>1],a=BT[Math.min(BT.length-1,Math.round((n>>1)*BT.length/n))];if((mid.x-a.x)*mid.nx+(mid.y-a.y)*mid.ny<0)for(const t of guide){t.nx=-t.nx;t.ny=-t.ny}}
@@ -829,7 +829,12 @@ function geomRaw(p,depth=0){const R=p.row,base=R&&R.kind==='row'&&R.base?getPath
     /* 接合与交叉 */
     const env=p._solo?{joins:[],cross:[]}:envFor(p,mi,pts,p.closed,r);for(const j of env.joins)curves.push(wrapAt(j.E,j.D,j.T,r));
     applyCross(curves,env.cross,r,Math.max(r*4,(cp.w||stitchW())*.55));
-    for(const c of curves)polyPrims(prims,c.pts,Y,rng(),c.closed)});
+    for(const c of curves)polyPrims(prims,c.pts,Y,rng(),c.closed);
+    /* 粗细变化：按沿线位置给线的半径加平滑起伏，开放端渐细（每条线可调） */
+    const vary=+p.vary||0;if(vary>0&&prims.length){const SS=160,samp=new Float32Array(SS*3);for(let k=0;k<SS;k++){const q=line0.at(k/(SS-1)*L);samp[k*3]=q.x;samp[k*3+1]=q.y;samp[k*3+2]=k/(SS-1)}
+      const waves=Math.max(1.5,L/(stitchW()*7));
+      for(const q of prims){const mx=(q.x0+q.x1)/2,my=(q.y0+q.y1)/2;let bd=1e18,bt=0;for(let k=0;k<SS;k++){const dx=samp[k*3]-mx,dy=samp[k*3+1]-my,d=dx*dx+dy*dy;if(d<bd){bd=d;bt=samp[k*3+2]}}
+        let f=1+vary*0.33*Math.sin(bt*6.2832*waves);if(!p.closed){const e=Math.min(bt,1-bt);f*=0.4+0.6*Math.min(1,e/0.1)}q.r*=Math.max(0.3,f)}}});
   let x1=Infinity,y1=Infinity,x2=-Infinity,y2=-Infinity;for(const q of prims){x1=Math.min(x1,q.x0-q.r,q.x1-q.r);y1=Math.min(y1,q.y0-q.r,q.y1-q.r);x2=Math.max(x2,q.x0+q.r,q.x1+q.r);y2=Math.max(y2,q.y0+q.r,q.y1+q.r)}
   g={key,prims,copies,bbox:isFinite(x1)?{x1,y1,x2,y2}:null};geoCache.set(p.id,g);return g}
 /* 转化：把结构线变成某种做法（针数跟着线长走，逐针改过以后才固定） */
@@ -1378,7 +1383,7 @@ function opacityFrom(c){const w=c.width,h=c.height,d=c.getContext('2d').getImage
 /* ============ 视图 ============ */
 const cv=$('#cv'),ctx=cv.getContext('2d');let dpr=1;const V={s:4,ox:0,oy:0};
 let tile=null,tileN=null,tilePPM=0,tileSS=0,dirty=true,raf=0,interacting=false,wheelT=0,saveT=0,glErr=null;
-let vtile=null,vtileN=null,vReg=null,vPPM=0;
+let vtile=null,vtileN=null,vReg=null,vPPM=0,canvasTab=null;
 let hoverLine=null,hoverSnap=null,hoverAnc=null,tool='pen',sel=new Set(),selNode=null,selNodes=new Set(),drawing=null,drag=null,spaceDown=false,mouse={x:0,y:0},pickCenter=false;
 const opt={view:'both',dim:true,normal:false,bg:'#f3eedf',lang:'zh'};
 const toMM=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left-V.ox)/V.s,y:(e.clientY-r.top-V.oy)/V.s}};
@@ -1478,6 +1483,16 @@ const targets=()=>S.paths.filter(p=>sel.has(p.id));
 const editable=()=>{const a=targets().filter(p=>p.visible);if(drawing){const d=getPath(drawing);if(d&&!a.includes(d))a.push(d)}return a};
 function newPath(nodes,closed,over={}){const p=Object.assign({id:uid(),name:'路径 '+(++S.counter),nodes,closed,visible:true,sym:clone(S.sym),row:null},clone(S.style),over);S.paths.push(p);return p}
 const flatCache=new Map();
+/* 把尖角（无手柄的 corner 节点、转角较大）转成小圆角，用于渲染几何；结构线本身不变 */
+function softenCorners(nodes,closed,rad){const n=nodes.length;if(n<3||rad<=0)return nodes;let out=null;
+  for(let i=0;i<n;i++){if(!closed&&(i===0||i===n-1))continue;const b=nodes[i],a=nodes[(i-1+n)%n],c=nodes[(i+1)%n];
+    if(Math.hypot(b.ix-b.x,b.iy-b.y)>1e-6||Math.hypot(b.ox-b.x,b.oy-b.y)>1e-6)continue;
+    const inx=b.x-a.x,iny=b.y-a.y,outx=c.x-b.x,outy=c.y-b.y,li=Math.hypot(inx,iny)||1e-9,lo=Math.hypot(outx,outy)||1e-9;
+    const dot=(inx*outx+iny*outy)/(li*lo);if(dot>0.9)continue;
+    const hl=Math.min(rad,li*0.45,lo*0.45);if(hl<1e-4)continue;
+    if(!out)out=nodes.map(d=>({...d}));const o=out[i];
+    o.ix=b.x-inx/li*hl;o.iy=b.y-iny/li*hl;o.ox=b.x+outx/lo*hl;o.oy=b.y+outy/lo*hl}
+  return out||nodes}
 function flat(p){const k=JSON.stringify([p.nodes,p.closed]);const f=flatCache.get(p.id);if(f&&f.k===k)return f.pts;const pts=flattenNodes(p.nodes,p.closed,.4);flatCache.set(p.id,{k,pts});return pts}
 function hitPath(pt){for(let i=S.paths.length-1;i>=0;i--){const p=S.paths[i];if(!p.visible)continue;const f0=flat(p);if(f0.length<2)continue;const tol=hitTol(p);
   for(const m of symMats(p.sym)){const f=f0.map(q=>{const[x,y]=xf(m,q.x,q.y);return{x,y}});const n=p.closed?f.length:f.length-1;
@@ -1535,15 +1550,17 @@ function setHandle(k,side,x,y,alt){if(alt&&k.t==='smooth')k.t='corner';if(k.t===
 function finishDrawing(silent,deselect){if(!drawing)return;const p=getPath(drawing);if(p&&p.nodes.length<2){S.paths=S.paths.filter(q=>q!==p);sel.delete(p.id)}drawing=null;selNodes.clear();if(deselect){sel.clear();selNode=null}if(!silent){invalidate();syncPanel()}}
 function setTool(t){finishDrawing();tool=t;selNodes.clear();hoverSt=null;hoverAnc=null;if(t!=='stitch')selSt=null;if(t!=='fill')pickFill(null);$$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));updateCursor();updateHint();schedule()}
 function updateCursor(){cv.style.cursor=spaceDown||tool==='hand'||refMoving?'grab':pickCenter||tool==='fill'||tool==='pen'||tool==='curv'||tool==='ellipse'?'crosshair':'default'}
-const EDIT='画的是结构线（黑色勾线），画完在右边选做法转化 · 点别的线上的点 = 从那里接出新线（点端点 = 接着那条线画）· 点线条 = 选中它编辑 · 点选中线条的线段 = 加点 · 拖动点移动 · 双击点切换直线点（方块）和曲线点（圆点）· Alt+单击点删除 · Shift+单击线条 = 从它上面起新线 · 点空白处画新线 · Esc 取消选中';
-const HINTS={select:'选择 Selection：拖方框上的点缩放（Shift 等比，Alt 从中心），拖上方圆点或四角外侧旋转（Shift 每 15°）· 点选路径（组合会整组选中），空白处拖框多选，Shift 加选/减选，Alt 拖动复制，双击线段加点',
-  direct:'直接选择 Direct Selection：可单独选组合里的某条线，空白处拖框多选 · 拖动点移动 · 双击点切换直线点/曲线点 · 双击线段加点 · Alt+单击点删除',
-  pen:'钢笔 Pen：单击 = 直线点，按下拖动 = 拉出手柄的平滑点，点回起点闭合，Enter/Esc 结束 · 右键 = 隐藏菜单（选中点：切换曲线/直线点、删点；选中整个图形：导出为资产、存素材库、复制、删除；画线时：完成/闭合） · 拖手柄调整弧度 · Shift+点锚点 = 多选点 · '+EDIT,
-  curv:'弯度钢笔 Curvature：单击加曲线点，曲线自动穿过每个点，点回起点闭合，Enter/Esc 结束 · 右键 = 隐藏菜单（选中点：切换曲线/直线点、删点；选中整个图形：导出为资产、存素材库、复制、删除；画线时：完成/闭合） · '+EDIT,
-  ellipse:'椭圆 Ellipse：拖拽画椭圆，Shift 正圆，Alt 从中心',
-  fill:'填充 Fill：点结构线围出来的空白区域来填充（用右边「区域填充」里选的填法）· 点已经填过的区域选中它 · Alt+点删除 · 跨过单元边界的区域也会接起来',
-  stitch:'针 Stitch：点一针选中它，再点右边的针法缩略图来换针 · Shift+点同一行的另一针选一段 · Delete 删针 · 悬停一针：橙色是它钩进的那一针，蓝色是钩进它的针',hand:'抓手 Hand：拖动画布'};
-function updateHint(){$('#hint').textContent=glErr?('渲染出错：'+glErr):refMoving?'拖动底图：在画布上拖动来移动描图底图，再点一次「拖动底图」结束':pickCenter?'点击画布设定对称中心（Esc 取消）':HINTS[tool];$('#stTool').textContent=(typeof i18nText==='function'&&opt.lang==='en')?i18nText(HINTS[tool].split('：')[0]):HINTS[tool].split('：')[0]}
+const EDIT='';
+const HINTS={
+  select:'选择 Selection · 点选图形（空白拖框多选，Shift 加减选）· 拖动移动，拖框上的点缩放、上方圆点旋转 · Alt 拖 = 复制 · 右键 = 菜单（导出资产 / 存素材库 / 复制 / 删除）',
+  direct:'直接选择 Direct · 单独选组合里的线或某个点 · 拖点移动 · 双击点切直线/曲线 · 空白拖框多选 · 右键 = 菜单（切点 / 删点）',
+  pen:'钢笔 Pen · 画：单击落直线点，按住拖出曲线点，回到起点闭合，Enter/Esc 结束 · 改：拖点移动、双击点切直线/曲线、Shift 点锚点多选 · 画完在右边选「做法」把黑色结构线转成蕾丝 · 右键 = 菜单（切点 / 删点 / 完成 / 导出 / 复制）',
+  curv:'弯度钢笔 Curvature · 依次单击落点，曲线自动穿过每个点，回到起点闭合，Enter/Esc 结束 · 右键 = 菜单',
+  ellipse:'椭圆 Ellipse · 拖拽画椭圆，Shift 正圆，Alt 从中心',
+  fill:'填充 Fill · 点结构线围出的空白区域填充（用右边选的填法）· 点已填区域选中它，Alt 点删除 · 拖区域里的橙点移动填充',
+  stitch:'针 Stitch · 点一针选中，再点右边针法缩略图换针 · Shift 点同行另一针选一段 · Delete 删针',
+  hand:'抓手 Hand · 拖动画布（也可按住空格）'};
+function updateHint(){$('#hint').textContent=glErr?('渲染出错：'+glErr):refMoving?'拖动底图：在画布上拖动来移动描图底图，再点一次「拖动底图」结束':pickCenter?'点击画布设定对称中心（Esc 取消）':HINTS[tool];const tn=HINTS[tool].split('·')[0].trim();$('#stTool').textContent=(typeof i18nText==='function'&&opt.lang==='en')?i18nText(tn):tn}
 
 cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const pt=toMM(e);mouse=pt;
   if(refMoving&&refImg&&e.button===0){hist();drag={type:'ref',start:pt,ox:S.ref.x,oy:S.ref.y};return}
@@ -1821,12 +1838,13 @@ function syncPanel(){
    const mi=$('#pieceMirror');if(mi)mi.checked=!!S.exp.mirror;show('.r-piece',S.mode==='piece');const pe=$('#pieceEnter');if(pe)pe.style.display=(S.pieces&&S.pieces.length&&S.mode!=='piece')?'':'none';const pmode=S.mode==='piece';$$('[data-mode]').forEach(b=>b.classList.toggle('on',pmode?false:b.dataset.mode===S.mode));
   {const sg=$('#stampGrid');if(sg)sg.innerHTML=(S.stamps||[]).map(st=>`<div class="libit ${st.id===selStamp?'sel':''}" data-stamp="${st.id}" title="${fmt(st.w)} mm"><img src="${st.src}" alt=""><button class="libx" data-stampx="${st.id}" title="删除">×</button></div>`).join('')||'<div class="note" style="grid-column:1/-1;padding:4px">还没有素材。点上面导入 PNG。</div>';}
   {const st=getStamp(selStamp),sw=$('#stampW');if(sw&&st)sw.value=+(+st.w).toFixed(1);show('.r-stamp',!!st)}
-  ;if(typeof i18nApply==='function')i18nApply()}
+  
+  {const ct=S.mode==='piece'?'piece':(canvasTab||'repeat');show('.r-repeat',ct==='repeat');show('.r-pieceblk',ct==='piece');$$('[data-cmode]').forEach(b=>b.classList.toggle('on',b.dataset.cmode===ct));};if(typeof i18nApply==='function')i18nApply()}
   const t=targets(),src=t[0]||S.style;
   {const symN=t.filter(p=>p.sym&&p.sym.type!=='none').length,grp=t.some(p=>p.g)&&tool==='select';
    $('#styleTarget').textContent=t.length?`选中 ${t.length} 条`+(symN?`（其中 ${symN} 条带对称副本，副本会一起变）`:'')+(grp?'（组合会整组选中，只改一条请用直接选择 A）':''):'新线的默认'}
   $('#gThread').value=S.gauge.thread;$('#gHook').value=S.gauge.hook;$('#stColor').value=src.color||'#f4eee2';$('#stSheen').value=src.sheen??.4;
-  $('#stYarn').value=src.yarn||'mercer';$('#stThick').value=src.thick||1;$('#stSS').value=src.ss||1;
+  $('#stYarn').value=src.yarn||'mercer';$('#stThick').value=src.thick||1;$('#stSS').value=src.ss||1;$('#stVary').value=src.vary||0;
   const curLT=t.length?(t[0].row?t[0].row.lt:'none'):curLine;
   const pal=(sel,map,on)=>$$(sel+' [data-k]').forEach(b=>{b.classList.toggle('on',b.dataset.k===on);const im=b.querySelector('img');if(im&&map[b.dataset.k]&&im.src!==map[b.dataset.k])im.src=map[b.dataset.k]});
   pal('#linePal',LT_THUMB,curLT);pal('#stitchPal',ST_THUMB,curSt);
@@ -1841,7 +1859,7 @@ function syncPanel(){
   if(sf){renderFillOpts(sf);show('.r-bake',selFillList().some(f=>f.type==='bridges'||f.type==='spider'));$('#fThick').value=sf.thick||1;$('#fSS').value=sf.ss||1;$('#fYarn').value=sf.yarn||'mercer';$('#fColor').value=sf.color||'#f4eee2'}
   const R=S.ref;$('#refShow').checked=R.show;$('#refTop').checked=R.top;$('#refOp').value=R.op;$('#refW').value=+(+R.w).toFixed(1);$('#refX').value=+(+R.x).toFixed(1);$('#refY').value=+(+R.y).toFixed(1);$('#refMove').classList.toggle('on',refMoving);
   const sy=t[0]?.sym||S.sym;$('#symType').value=sy.type;$('#symN').value=sy.n;$('#symCX').value=+(+sy.cx).toFixed(2);$('#symCY').value=+(+sy.cy).toFixed(2);
-  $('#tfSec').style.display=t.length?'':'none';
+  {const tf=$('#tfSec');if(tf)tf.style.display=t.length?'':'none';}
   $('#exPx').value=S.exp.px;$('#exStrength').value=S.exp.strength;$('#exFlip').checked=S.exp.flipY;$('#exOpacity').checked=S.exp.opacity;$('#exHeight').checked=S.exp.height;
   renderLayers()}
 function renderLayers(){const el=$('#layers');
@@ -1861,6 +1879,7 @@ function setSym(o){histThrottle();Object.assign(S.sym,o);for(const p of targets(
 const num=(el,f)=>el.addEventListener('change',()=>{const v=parseFloat(el.value);if(isFinite(v))f(v)});
 $('#stColor').addEventListener('input',e=>setStyle('color',e.target.value));
 $('#stSheen').addEventListener('input',e=>setStyle('sheen',+e.target.value));
+$('#stVary').addEventListener('input',e=>setStyle('vary',+e.target.value));
 $('#stYarn').addEventListener('change',e=>{hist();const y=e.target.value,sh=YARNS[y][4];S.style.yarn=y;S.style.sheen=sh;for(const p of targets()){p.yarn=y;p.sheen=sh}invalidate();syncPanel()});
 num($('#stThick'),v=>setStyle('thick',Math.max(.05,Math.min(4,v))));
 num($('#stSS'),v=>setStyle('ss',Math.max(.05,Math.min(4,v))));
@@ -2000,6 +2019,7 @@ $('#pieceEnter').onclick=enterPiece;$('#pieceExit').onclick=exitPiece;$('#pieceO
 $('#pieceClear').onclick=()=>{if(confirm('清除所有版片？（撤销可恢复）'))clearPiece()};
 $('#pieceMirror').addEventListener('change',e=>{S.exp.mirror=e.target.checked;autosave()});
 $('#pieceList').addEventListener('click',e=>{const b=e.target.closest('[data-pc]');if(b)switchPiece(+b.dataset.pc)});
+$$('[data-cmode]').forEach(b=>b.addEventListener('click',()=>{const m=b.dataset.cmode;canvasTab=m;if(m==='piece'){if(S.mode!=='piece'&&S.pieces&&S.pieces.length)enterPiece();}else{if(S.mode==='piece')exitPiece();}syncPanel()}));
 $('#libSave').onclick=saveToLibrary;$('#libExport').onclick=exportLibrary;$('#libImport').onclick=()=>$('#libIn').click();
 $('#libIn').onchange=e=>{const f=e.target.files[0];if(f)importLibraryFile(f);e.target.value=''};
 $('#libGrid').addEventListener('click',e=>{const x=e.target.closest('[data-libx]');if(x){e.stopPropagation();delLibItem(x.dataset.libx);return}const it=e.target.closest('[data-lib]');if(it)insertLib(it.dataset.lib)});
