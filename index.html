@@ -31,7 +31,7 @@ nav{background:var(--pn);border-right:1px solid var(--ln);display:flex;flex-dire
 nav button{width:40px;height:40px;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:9px;color:var(--mu)}
 nav button svg{width:18px;height:18px;stroke:var(--mu);fill:none;stroke-width:1.6}
 nav button.on svg{stroke:var(--ac2)}
-main{position:relative;overflow:hidden;background:#e7e1d7}
+main{position:relative;overflow:hidden;background:#efe9db}
 canvas#cv{display:block;touch-action:none}
 #hint{position:absolute;left:10px;top:8px;right:10px;color:var(--hint-tx);pointer-events:none;background:var(--hint-bg);padding:4px 9px;border-radius:4px;width:max-content;max-width:calc(100% - 20px)}
 #busy{position:absolute;right:12px;bottom:10px;color:var(--hint-tx);background:var(--hint-bg);padding:3px 8px;border-radius:4px;display:none}
@@ -70,8 +70,11 @@ dialog::backdrop{background:rgba(60,55,48,.42)}
 .pal button img{width:100%;aspect-ratio:1.3;object-fit:contain;background:var(--sw);border-radius:4px}
 .pal button b{font-size:11px;font-weight:600}.pal button small{font-size:9px;color:var(--mu);line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .pal.p3{grid-template-columns:repeat(3,1fr)}
+.ctxmenu{position:fixed;z-index:9999;background:var(--pn);border:1px solid var(--ln);border-radius:8px;box-shadow:0 10px 30px rgba(50,40,25,.22);padding:4px;min-width:150px}
+.ctxmenu .cmi{padding:6px 12px;border-radius:5px;cursor:pointer;font-size:12px;color:var(--tx);white-space:nowrap}
+.ctxmenu .cmi:hover{background:var(--pn2)}
 .pclist{display:flex;flex-direction:column;gap:3px;margin:4px 0}
-body.en .note,body.en #hint,body.en summary small,body.en footer .sc,body.en #lineTip,body.en #fillTip,body.en #stitchTip{display:none}
+body.en .note:not(#exStatus),body.en #hint,body.en summary small,body.en footer .sc,body.en #lineTip,body.en #fillTip,body.en #stitchTip{display:none}
 body.en .pal button b{display:none}
 body.en .pal button small{font-size:11px;color:var(--tx);font-weight:600;white-space:normal}
 .pclist .pc{text-align:left;padding:5px 8px;font-size:12px;background:#34363c;border:1px solid transparent;border-radius:5px;color:var(--tx)}
@@ -279,6 +282,7 @@ body.en .pal button small{font-size:11px;color:var(--tx);font-weight:600;white-s
 'use strict';
 /* ============ 基础工具 ============ */
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const L=(zh,en)=>(typeof opt!=='undefined'&&opt.lang==='en')?en:zh;
 const clone=o=>JSON.parse(JSON.stringify(o));
 const uid=()=>Math.random().toString(36).slice(2,9);
 const rnd=seed=>{let a=seed>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}};
@@ -1365,8 +1369,8 @@ function opacityFrom(c){const w=c.width,h=c.height,d=c.getContext('2d').getImage
 /* ============ 视图 ============ */
 const cv=$('#cv'),ctx=cv.getContext('2d');let dpr=1;const V={s:4,ox:0,oy:0};
 let tile=null,tileN=null,tilePPM=0,tileSS=0,dirty=true,raf=0,interacting=false,wheelT=0,saveT=0,glErr=null;
-let hoverLine=null,hoverSnap=null,hoverAnc=null,tool='pen',sel=new Set(),selNode=null,drawing=null,drag=null,spaceDown=false,mouse={x:0,y:0},pickCenter=false;
-const opt={view:'both',dim:true,normal:false,bg:'#e8e1d3',lang:'zh'};
+let hoverLine=null,hoverSnap=null,hoverAnc=null,tool='pen',sel=new Set(),selNode=null,selNodes=new Set(),drawing=null,drag=null,spaceDown=false,mouse={x:0,y:0},pickCenter=false;
+const opt={view:'both',dim:true,normal:false,bg:'#f3eedf',lang:'zh'};
 const toMM=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left-V.ox)/V.s,y:(e.clientY-r.top-V.oy)/V.s}};
 const sX=x=>x*V.s+V.ox,sY=y=>y*V.s+V.oy;
 function resize(){const r=cv.parentElement.getBoundingClientRect();dpr=window.devicePixelRatio||1;cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr);cv.style.width=r.width+'px';cv.style.height=r.height+'px';schedule()}
@@ -1412,7 +1416,7 @@ function draw(){const w=cv.width/dpr,h=cv.height/dpr;ctx.setTransform(dpr,0,0,dp
   const showAnchors=tool!=='select'||targets().reduce((a,p)=>a+p.nodes.length,0)<=300;
   for(const p of S.paths){if(!showAnchors||tool==='stitch')break;if(!(sel.has(p.id)||p.id===drawing)||!p.visible)continue;
     p.nodes.forEach((n,i)=>{const ax=sX(n.x),ay=sY(n.y);
-      const on=selNode&&selNode.pid===p.id&&selNode.idx===i;ctx.fillStyle=on?'#5fb4ff':'#fff';ctx.strokeStyle='#2f7fd0';ctx.lineWidth=1.2;
+      const on=(selNode&&selNode.pid===p.id&&selNode.idx===i)||selNodes.has(p.id+'|'+i);ctx.fillStyle=on?'#5fb4ff':'#fff';ctx.strokeStyle='#2f7fd0';ctx.lineWidth=1.2;
       if(n.t==='corner'){ctx.fillRect(ax-3.5,ay-3.5,7,7);ctx.strokeRect(ax-3.5,ay-3.5,7,7)}else{if(n.t==='auto'&&!on)ctx.fillStyle='#bfe0ff';ctx.beginPath();ctx.arc(ax,ay,4,0,6.283);ctx.fill();ctx.stroke()}})}
   /* 手柄：选中的点和它两边的点（钢笔、直接选择下显示，弯度钢笔的曲线点没有手柄） */
   for(const h of visHandles()){const n=h.p.nodes[h.i],hx=h.side==='i'?n.ix:n.ox,hy=h.side==='i'?n.iy:n.oy;ctx.strokeStyle='rgba(47,127,208,.9)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(sX(n.x),sY(n.y));ctx.lineTo(sX(hx),sY(hy));ctx.stroke();
@@ -1482,6 +1486,13 @@ function toggleNode(p,i){const n=p.nodes[i];
   n.t='auto';updateAuto(p);if(tool!=='curv'){n.t='smooth';/* 端点或手柄太短时给一个默认长度 */
     if(Math.hypot(n.ox-n.x,n.oy-n.y)<1e-6&&Math.hypot(n.ix-n.x,n.iy-n.y)<1e-6){const q=p.nodes[(i+1)%p.nodes.length],o=p.nodes[(i-1+p.nodes.length)%p.nodes.length],dx=q.x-o.x,dy=q.y-o.y,l=Math.hypot(dx,dy)||1,h=Math.hypot(q.x-n.x,q.y-n.y)/3;
       n.ox=n.x+dx/l*h;n.oy=n.y+dy/l*h;n.ix=n.x-dx/l*h;n.iy=n.y-dy/l*h}}}
+const nodeKey=(pid,idx)=>pid+'|'+idx;
+function setNodeCurve(p,i){const n=p.nodes[i];n.t='auto';updateAuto(p);n.t='smooth';
+  if(Math.hypot(n.ox-n.x,n.oy-n.y)<1e-6&&Math.hypot(n.ix-n.x,n.iy-n.y)<1e-6){const L=p.nodes.length,q=p.nodes[(i+1)%L],o=p.nodes[(i-1+L)%L],dx=q.x-o.x,dy=q.y-o.y,l=Math.hypot(dx,dy)||1,h=Math.hypot(q.x-n.x,q.y-n.y)/3;n.ox=n.x+dx/l*h;n.oy=n.y+dy/l*h;n.ix=n.x-dx/l*h;n.iy=n.y-dy/l*h}}
+function setNodeCorner(p,i){const n=p.nodes[i];n.t='corner';n.ix=n.ox=n.x;n.iy=n.oy=n.y}
+function selNodesByPath(){const m=new Map();for(const k of selNodes){const j=k.lastIndexOf('|'),pid=k.slice(0,j),idx=+k.slice(j+1);if(!m.has(pid))m.set(pid,[]);m.get(pid).push(idx)}return m}
+function applyNodeType(kind){if(!selNodes.size)return;hist();for(const[pid,idxs]of selNodesByPath()){const p=getPath(pid);if(!p)continue;for(const i of idxs){if(i>=p.nodes.length)continue;kind==='curve'?setNodeCurve(p,i):setNodeCorner(p,i)}}invalidate();syncPanel()}
+function deleteSelNodes(){if(!selNodes.size)return;hist();for(const[pid,idxs]of selNodesByPath()){const p=getPath(pid);if(!p)continue;idxs.sort((a,b)=>b-a);for(const i of idxs){if(p.nodes.length>2){p.nodes.splice(i,1);if(p.closed&&p.nodes.length<3)p.closed=false}}}selNodes.clear();selNode=null;invalidate();syncPanel()}
 function reversePath(p){p.nodes.reverse();p.nodes.forEach(n=>{[n.ix,n.ox]=[n.ox,n.ix];[n.iy,n.oy]=[n.oy,n.iy]})}
 function ellipseNodes(cx,cy,rx,ry){const N=(x,y)=>({x,y,ix:x,iy:y,ox:x,oy:y,t:'auto'});return[N(cx,cy-ry),N(cx+rx,cy),N(cx,cy+ry),N(cx-rx,cy)]}
 const moveNode=(n,dx,dy)=>{n.x+=dx;n.y+=dy;n.ix+=dx;n.iy+=dy;n.ox+=dx;n.oy+=dy};
@@ -1496,8 +1507,8 @@ function setHandle(k,side,x,y,alt){if(alt&&k.t==='smooth')k.t='corner';if(k.t===
   if(side==='i'){k.ix=x;k.iy=y}else{k.ox=x;k.oy=y}
   if(k.t==='smooth'){const ox=side==='i'?k.ox:k.ix,oy=side==='i'?k.oy:k.iy,L=Math.hypot(ox-k.x,oy-k.y)||Math.hypot(x-k.x,y-k.y),dx=k.x-x,dy=k.y-y,l=Math.hypot(dx,dy)||1;
     const nx=k.x+dx/l*L,ny=k.y+dy/l*L;if(side==='i'){k.ox=nx;k.oy=ny}else{k.ix=nx;k.iy=ny}}}
-function finishDrawing(silent,deselect){if(!drawing)return;const p=getPath(drawing);if(p&&p.nodes.length<2){S.paths=S.paths.filter(q=>q!==p);sel.delete(p.id)}drawing=null;if(deselect){sel.clear();selNode=null}if(!silent){invalidate();syncPanel()}}
-function setTool(t){finishDrawing();tool=t;hoverSt=null;hoverAnc=null;if(t!=='stitch')selSt=null;if(t!=='fill')pickFill(null);$$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));updateCursor();updateHint();schedule()}
+function finishDrawing(silent,deselect){if(!drawing)return;const p=getPath(drawing);if(p&&p.nodes.length<2){S.paths=S.paths.filter(q=>q!==p);sel.delete(p.id)}drawing=null;if(deselect){sel.clear();selNode=null;selNodes.clear()}if(!silent){invalidate();syncPanel()}}
+function setTool(t){finishDrawing();tool=t;selNodes.clear();hoverSt=null;hoverAnc=null;if(t!=='stitch')selSt=null;if(t!=='fill')pickFill(null);$$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));updateCursor();updateHint();schedule()}
 function updateCursor(){cv.style.cursor=spaceDown||tool==='hand'||refMoving?'grab':pickCenter||tool==='fill'||tool==='pen'||tool==='curv'||tool==='ellipse'?'crosshair':'default'}
 const EDIT='画的是结构线（黑色勾线），画完在右边选做法转化 · 点别的线上的点 = 从那里接出新线（点端点 = 接着那条线画）· 点线条 = 选中它编辑 · 点选中线条的线段 = 加点 · 拖动点移动 · 双击点切换直线点（方块）和曲线点（圆点）· Alt+单击点删除 · Shift+单击线条 = 从它上面起新线 · 点空白处画新线 · Esc 取消选中';
 const HINTS={select:'选择 Selection：拖方框上的点缩放（Shift 等比，Alt 从中心），拖上方圆点或四角外侧旋转（Shift 每 15°）· 点选路径（组合会整组选中），空白处拖框多选，Shift 加选/减选，Alt 拖动复制，双击线段加点',
@@ -1520,6 +1531,8 @@ cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const pt
   if(tool==='pen'||tool==='curv'){const curv=tool==='curv';let p=drawing&&getPath(drawing);
     /* 闭合 */
     if(p&&p.nodes.length>=2){const f=p.nodes[0];if(Math.hypot(pt.x-f.x,pt.y-f.y)*V.s<8){hist();p.closed=true;finishDrawing();return}}
+    /* Shift 多选点：按住 Shift 点锚点加入/移出选择，右键可批量切换曲线点/直线点 */
+    if(e.shiftKey&&!drawing){const hm=hitAnchor(pt,S.paths.filter(q=>q.visible));if(hm){const k=nodeKey(hm.p.id,hm.i);if(selNodes.has(k))selNodes.delete(k);else{selNodes.add(k);sel.add(hm.p.id)}selNode={pid:hm.p.id,idx:hm.i};syncPanel();schedule();return}}
     /* 没在画时点到别的线（未选中）的锚点：端点 = 接着这条线画；中间的点 = 从这个点接出一条新线 */
     if(!drawing&&!e.shiftKey&&!e.altKey){const hb=hitAnchor(pt,S.paths.filter(q=>q.visible&&!sel.has(q.id)));
       if(hb){const n=hb.p.nodes[hb.i],end=!hb.p.closed&&hb.p.nodes.length>1&&(hb.i===0||hb.i===hb.p.nodes.length-1);hist();hoverAnc=null;
@@ -1532,10 +1545,10 @@ cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const pt
       const wasSel=sel.has(ha.p.id);sel=new Set([ha.p.id]);
       if(!drawing&&wasSel&&!ha.p.closed&&(ha.i===0||ha.i===ha.p.nodes.length-1)&&ha.p.nodes.length>1){if(ha.i===0)reversePath(ha.p);drawing=ha.p.id;selNode={pid:ha.p.id,idx:ha.p.nodes.length-1}}
       else selNode={pid:ha.p.id,idx:ha.i};
-      drag={type:'anchor',pid:ha.p.id,idx:selNode.idx,last:pt,snap};interacting=true;syncPanel();schedule();return}
+      selNodes=new Set([selNode.pid+'|'+selNode.idx]);drag={type:'anchor',pid:ha.p.id,idx:selNode.idx,last:pt,snap};interacting=true;syncPanel();schedule();return}
     /* 线段上加点 */
     /* 点到别的线条：选中它来编辑（不会画新线） */
-    if(!drawing&&!e.shiftKey){const hl=hitLine(pt);if(hl&&!sel.has(hl.id)){sel=new Set([hl.id]);selNode=null;hoverLine=null;syncPanel();schedule();return}}
+    if(!drawing&&!e.shiftKey){const hl=hitLine(pt);if(hl&&!sel.has(hl.id)){sel=new Set([hl.id]);selNode=null;selNodes.clear();hoverLine=null;syncPanel();schedule();return}}
     if(!drawing&&!e.shiftKey){const hs=hitSeg(pt,targets().filter(q=>q.visible));if(hs){hist();const idx=splitAt(hs.p,hs.i,hs.t);selNode={pid:hs.p.id,idx};drag={type:'anchor',pid:hs.p.id,idx,last:pt};interacting=true;invalidate();syncPanel();return}}
     /* 新点 */
     /* 新点：落在已有线条或锚点上会自动吸附（可以从现有的线上起线、或接到线上） */
@@ -1605,7 +1618,16 @@ cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientR
   if(e.ctrlKey||!e.shiftKey&&!(e.deltaX&&!e.ctrlKey)){const f=Math.exp(-e.deltaY*(e.ctrlKey?.01:.0015));const ns=Math.max(.2,Math.min(400,V.s*f));V.ox=mx-(mx-V.ox)*ns/V.s;V.oy=my-(my-V.oy)*ns/V.s;V.s=ns}
   else{V.ox-=e.deltaX;V.oy-=e.deltaY}
   interacting=true;schedule()},{passive:false});
-cv.addEventListener('contextmenu',e=>e.preventDefault());
+const ctxMenu=document.createElement('div');ctxMenu.className='ctxmenu';ctxMenu.style.display='none';document.body.appendChild(ctxMenu);
+const hideCtx=()=>{ctxMenu.style.display='none'};
+document.addEventListener('pointerdown',e=>{if(!ctxMenu.contains(e.target))hideCtx()},true);
+window.addEventListener('blur',hideCtx);window.addEventListener('scroll',hideCtx,true);
+cv.addEventListener('contextmenu',e=>{e.preventDefault();
+  if((tool==='pen'||tool==='curv'||tool==='direct')&&selNodes.size){
+    const items=[['曲线点 Curve point',()=>applyNodeType('curve')],['直线点 Straight point',()=>applyNodeType('corner')],['删除这些点 Delete points',()=>deleteSelNodes()]];
+    ctxMenu.innerHTML='';for(const[label,fn]of items){const d=document.createElement('div');d.className='cmi';d.textContent=(opt.lang==='en'&&typeof i18nText==='function')?i18nText(label):label;d.onclick=ev=>{ev.stopPropagation();fn();hideCtx()};ctxMenu.appendChild(d)}
+    ctxMenu.style.left=Math.min(e.clientX,innerWidth-170)+'px';ctxMenu.style.top=Math.min(e.clientY,innerHeight-110)+'px';ctxMenu.style.display='block'}
+  else hideCtx()});
 
 function deleteSel(){if(tool==='stitch'&&selSt){stDelete();return}if(tool==='fill'&&selFills.size){hist();S.fills=S.fills.filter(f=>!selFills.has(f.id));pickFill(null);invalidate();syncPanel();return}if((tool==='direct'||tool==='pen'||tool==='curv')&&selNode){const p=getPath(selNode.pid);if(p){hist();deleteNode(p,selNode.idx)}}
   else if(sel.size){hist();const fl=new Set(fillsFollowing(sel));S.fills=S.fills.filter(f=>!fl.has(f));S.paths=S.paths.filter(p=>!sel.has(p.id));sel.clear();drawing=null}invalidate();syncPanel()}
@@ -1972,25 +1994,26 @@ function autosave(){try{localStorage.setItem('lace-studio-v1',JSON.stringify(S))
 
 /* ============ 连续性检查 ============ */
 function runChecks(){const errs=[],warns=[],oks=[],vis=S.paths.filter(p=>p.visible);let content=false;
+  const fn=f=>L(FT[f.type].zh,FT[f.type].en);
   for(const p of vis){const g=geom(p);if(g.prims.length)content=true;const R=p.row;
-    if(R&&R.kind==='row'){const b=R.base&&getPath(R.base);if(!b)warns.push(`「${p.name}」设为钩进另一行，但那一行已经不在了，这一行的针脚下面是空的。`);else if(!b.visible)warns.push(`「${p.name}」钩进的「${b.name}」被隐藏了。`)}
+    if(R&&R.kind==='row'){const b=R.base&&getPath(R.base);if(!b)warns.push(L(`「${p.name}」设为钩进另一行，但那一行已经不在了，这一行的针脚下面是空的。`,`"${p.name}" is set to crochet into another row, but that row is gone, so its stitches have nothing beneath them.`));else if(!b.visible)warns.push(L(`「${p.name}」钩进的「${b.name}」被隐藏了。`,`"${p.name}" crochets into "${b.name}", which is hidden.`))}
     const st=R?rowStats(p):null;
-    if(st&&st.n&&!R.auto){if(st.tight>1.4)warns.push(`「${p.name}」针太松：每针 ${fmt(st.w)} mm，正常约 ${fmt(st.nominal)} mm。可以加针，或点「按长度 Fit」。`);
-      else if(st.tight<.65&&!R.auto)warns.push(`「${p.name}」针太挤：每针 ${fmt(st.w)} mm，正常约 ${fmt(st.nominal)} mm。可以减针，或点「按长度 Fit」。`)}
+    if(st&&st.n&&!R.auto){if(st.tight>1.4)warns.push(L(`「${p.name}」针太松：每针 ${fmt(st.w)} mm，正常约 ${fmt(st.nominal)} mm。可以加针，或点「按长度 Fit」。`,`"${p.name}" stitches too loose: ${fmt(st.w)} mm each, normal about ${fmt(st.nominal)} mm. Add stitches, or click "Fit".`));
+      else if(st.tight<.65&&!R.auto)warns.push(L(`「${p.name}」针太挤：每针 ${fmt(st.w)} mm，正常约 ${fmt(st.nominal)} mm。可以减针，或点「按长度 Fit」。`,`"${p.name}" stitches too tight: ${fmt(st.w)} mm each, normal about ${fmt(st.nominal)} mm. Remove stitches, or click "Fit".`))}
     const bb=g.bbox;if(!bb)continue;
     if(S.mode==='piece'){}
-    else if(S.mode==='border'){if(bb.y1<-.01||bb.y2>S.H+.01)errs.push(`「${p.name}」超出花边上下边界（0 到 ${fmt(S.H)} mm），导出时会被切断，接不上。请移进花边范围，或加大花边高度。`)}
-    else if(bb.x2-bb.x1>S.W+.01||bb.y2-bb.y1>S.H+.01)warns.push(`「${p.name}」比一个单元还大，会和相邻单元里的自己重叠。`)}
-  for(const f of S.fills){if(f.visible===false)continue;const g=fillGeom(f);if(g.prims.length)content=true;if(!g.n)warns.push(`有一个「${FT[f.type].zh}」填充的位置落在结构线上，找不到区域。可以删掉重新点。`);else if(g.open)warns.push(`「${FT[f.type].zh}」填充的区域没有被结构线围住，一直填到了花边上下边缘。`);if(g.capped)warns.push(`「${FT[f.type].zh}」的网眼设得太小，这么大的区域要放上万个，已自动放大到 ${g.capped} mm。区域小一点就能用更小的网眼。`)}
-  if(!content)errs.push(S.paths.length?'还没有转化成线的内容：结构线只是勾线，选中后在「做法」里选一种转化。':'单元里还没有可见的内容。');
-  if(S.mode==='piece'){oks.push(`当前版片「${(S.pieces[S.pieceActive]||{}).name||''}」：导出时按版片轮廓裁剪（外面透明）。`);if(S.exp.mirror)oks.push('会同时导出一张水平镜像版（法线图已反相），用于对称的另一片。')}
-  else if(S.mode==='border')oks.push('左右方向：跨过单元边界的针已自动接到对边，二方连续。');
-  else{oks.push(`跨过单元边界的针已自动接到对边（${{straight:'平接',halfdrop:'半错位',brick:'砖块式'}[S.repeat]}），四方连续。`);}
-  if(!errs.length&&S.mode!=='piece')oks.push('立体渲染和阴影都按相邻单元一起计算，接缝处的高度、法线、阴影一致。');
+    else if(S.mode==='border'){if(bb.y1<-.01||bb.y2>S.H+.01)errs.push(L(`「${p.name}」超出花边上下边界（0 到 ${fmt(S.H)} mm），导出时会被切断，接不上。请移进花边范围，或加大花边高度。`,`"${p.name}" extends past the border's top/bottom edges (0 to ${fmt(S.H)} mm); it will be cut off and will not tile. Move it inside, or increase the border height.`))}
+    else if(bb.x2-bb.x1>S.W+.01||bb.y2-bb.y1>S.H+.01)warns.push(L(`「${p.name}」比一个单元还大，会和相邻单元里的自己重叠。`,`"${p.name}" is larger than one unit and will overlap its own copies in neighbouring units.`))}
+  for(const f of S.fills){if(f.visible===false)continue;const g=fillGeom(f);if(g.prims.length)content=true;if(!g.n)warns.push(L(`有一个「${FT[f.type].zh}」填充的位置落在结构线上，找不到区域。可以删掉重新点。`,`A "${fn(f)}" fill sits on a structure line and found no region. Delete it and click again.`));else if(g.open)warns.push(L(`「${FT[f.type].zh}」填充的区域没有被结构线围住，一直填到了花边上下边缘。`,`The "${fn(f)}" fill area is not enclosed by structure lines; it ran all the way to the border edges.`));if(g.capped)warns.push(L(`「${FT[f.type].zh}」的网眼设得太小，这么大的区域要放上万个，已自动放大到 ${g.capped} mm。区域小一点就能用更小的网眼。`,`The "${fn(f)}" mesh is too fine for this area (tens of thousands of cells); auto enlarged to ${g.capped} mm. Use a smaller area for a finer mesh.`))}
+  if(!content)errs.push(S.paths.length?L('还没有转化成线的内容：结构线只是勾线，选中后在「做法」里选一种转化。','Nothing has been turned into lines yet: structure lines are just outlines. Select them and pick a treatment.'):L('单元里还没有可见的内容。','The unit has no visible content yet.'));
+  if(S.mode==='piece'){oks.push(L(`当前版片「${(S.pieces[S.pieceActive]||{}).name||''}」：导出时按版片轮廓裁剪（外面透明）。`,`Current piece "${(S.pieces[S.pieceActive]||{}).name||''}": clipped to the piece outline on export (transparent outside).`));if(S.exp.mirror)oks.push(L('会同时导出一张水平镜像版（法线图已反相），用于对称的另一片。','A horizontally mirrored copy is exported too (normal map inverted), for the symmetric piece.'))}
+  else if(S.mode==='border')oks.push(L('左右方向：跨过单元边界的针已自动接到对边，二方连续。','Left to right: stitches crossing the unit edge wrap to the other side (border repeat).'));
+  else{const rz={straight:'平接',halfdrop:'半错位',brick:'砖块式'}[S.repeat],re={straight:'Straight',halfdrop:'Half drop',brick:'Brick'}[S.repeat];oks.push(L(`跨过单元边界的针已自动接到对边（${rz}），四方连续。`,`Stitches crossing the unit edge wrap to the other side (${re}), all over repeat.`));}
+  if(!errs.length&&S.mode!=='piece')oks.push(L('立体渲染和阴影都按相邻单元一起计算，接缝处的高度、法线、阴影一致。','3D render and shadows are computed together with neighbouring units, so height, normals and shadows match at the seams.'));
   return{errs,warns,oks}}
 function updateChip(){const r=runChecks(),c=$('#chk');
   const en=opt.lang==='en';if(r.errs.length){c.className='chip er';c.textContent=`✕ ${r.errs.length}`+(en?' issue(s)':' 个问题')}else if(r.warns.length){c.className='chip wa';c.textContent=`⚠ ${r.warns.length}`+(en?' note(s)':' 个提醒')}else{c.className='chip ok';c.textContent=en?'✓ OK':'✓ 可连续'}
-  c.title=[...r.errs,...r.warns].join('\n')||'连续性检查通过'}
+  c.title=[...r.errs,...r.warns].join('\n')||L('连续性检查通过','Continuity check passed')}
 $('#chk').onclick=()=>openExport();
 
 /* ============ 导出 ============ */
@@ -1998,19 +2021,21 @@ let EX=null;
 async function openExport(){finishDrawing(true);const dlg=$('#exportDlg');const r=runChecks();
   $('#exChecks').innerHTML=[...r.errs.map(t=>`<div class="ck er">${t}</div>`),...r.warns.map(t=>`<div class="ck wa">${t}</div>`),...r.oks.map(t=>`<div class="ck ok">${t}</div>`)].join('');
   $('#exConfirm').checked=false;EX=null;updateDl(r);dlg.showModal();
-  {const vis=(S.mode==='piece'&&S.pieces)?S.pieces.filter(p=>!p.hidden):[];$('#exSaveDir').textContent=vis.length?`导出全部 ${vis.length} 片到文件夹…`:'保存到文件夹… Save to folder';}
+  {const vis=(S.mode==='piece'&&S.pieces)?S.pieces.filter(p=>!p.hidden):[];$('#exSaveDir').textContent=vis.length?L(`导出全部 ${vis.length} 片到文件夹…`,`Export all ${vis.length} pieces to folder…`):L('保存到文件夹… Save to folder','Save to folder…');}
   const sup=superSize(),pxW=Math.round(S.exp.px*sup.w/S.W),pxH=Math.max(1,Math.round(S.exp.px/S.W*sup.h));
-  $('#exStatus').textContent=`正在渲染 ${pxW} × ${pxH} px…`;const cvp=$('#exPrev');cvp.getContext('2d').clearRect(0,0,cvp.width,cvp.height);
+  $('#exStatus').textContent=L(`正在渲染 ${pxW} × ${pxH} px…`,`Rendering ${pxW} × ${pxH} px…`);const cvp=$('#exPrev');cvp.getContext('2d').clearRect(0,0,cvp.width,cvp.height);
   await new Promise(res=>setTimeout(res,40));
   try{const t0=performance.now();const rr=renderRegion(0,0,sup.w,sup.h,pxW,pxH,2);
     if(S.mode==='piece'){clipCanvasToPiece(rr.c);clipCanvasToPiece(rr.n);clipCanvasToPiece(rr.h)}
     EX={base:rr.c,normal:rr.n,height:rr.h,opacity:opacityFrom(rr.c),w:sup.w,h:sup.h,pxW,pxH,errs:r.errs.length};
-    $('#exStatus').textContent=`已渲染 ${pxW} × ${pxH} px（${rr.count.toLocaleString()} 段线），用时 ${((performance.now()-t0)/1000).toFixed(1)} 秒。预览里是导出图片本身按 CLO3D 的方式直接平铺。`;
+    $('#exStatus').textContent=L(`已渲染 ${pxW} × ${pxH} px（${rr.count.toLocaleString()} 段线），用时 ${((performance.now()-t0)/1000).toFixed(1)} 秒。预览里是导出图片本身按 CLO3D 的方式直接平铺。`,`Rendered ${pxW} × ${pxH} px (${rr.count.toLocaleString()} segments) in ${((performance.now()-t0)/1000).toFixed(1)}s. The preview tiles the exported image the way CLO3D does.`);
     const base=`${S.name||'lace'}_${fmt(sup.w)}x${fmt(sup.h)}mm`;$('#exName').value=base;
-    EX.info=base=>`<b>在 CLO3D 里：</b><br>纹理 Texture：<b>${base}_base.png</b>（透明底，已含立体光影）<br>法线贴图 Normal Map：<b>${base}_normal.png</b>（${S.exp.flipY?'DirectX':'OpenGL'} 格式）${S.exp.opacity?`<br>透明度 Opacity：<b>${base}_opacity.png</b>（可选，基础图本身也带透明）`:''}${S.exp.height?`<br>置换 Displacement：<b>${base}_height.png</b>（白 = ${ZMAX} mm 高）`:''}<br>纹理尺寸：<b>宽 ${fmt(sup.w)} mm × 高 ${fmt(sup.h)} mm</b>。图片里已经写入了这个物理尺寸（${Math.round(pxW/(sup.w/25.4))} DPI），CLO3D 一般会直接按这个大小放；如果尺寸还是不对，在属性编辑器 Property Editor 的纹理 Texture 里把宽 Width、高 Height 改成上面的毫米数。`+
+    EX.info=base=>opt.lang==='en'?(`<b>In CLO3D:</b><br>Texture: <b>${base}_base.png</b> (transparent, 3D lighting baked in)<br>Normal Map: <b>${base}_normal.png</b> (${S.exp.flipY?'DirectX':'OpenGL'})${S.exp.opacity?`<br>Opacity: <b>${base}_opacity.png</b> (optional; the base already has alpha)`:''}${S.exp.height?`<br>Displacement: <b>${base}_height.png</b> (white = ${ZMAX} mm)`:''}<br>Texture size: <b>${fmt(sup.w)} mm wide by ${fmt(sup.h)} mm tall</b>. This physical size (${Math.round(pxW/(sup.w/25.4))} DPI) is written into the file, so CLO3D usually places it at this size; if not, set Width and Height in the Property Editor Texture panel to the mm values above.`+
+      (S.repeat!=='straight'&&S.mode==='four'?`<br><br>${S.repeat==='halfdrop'?'Half drop':'Brick'} has been baked into one ${fmt(sup.w)} × ${fmt(sup.h)} mm straight repeat tile; tiling it directly in CLO3D gives the offset effect.`:'')+
+      (S.mode==='border'?'<br><br>The border is continuous left to right only; top and bottom are transparent.':'')):(`<b>在 CLO3D 里：</b><br>纹理 Texture：<b>${base}_base.png</b>（透明底，已含立体光影）<br>法线贴图 Normal Map：<b>${base}_normal.png</b>（${S.exp.flipY?'DirectX':'OpenGL'} 格式）${S.exp.opacity?`<br>透明度 Opacity：<b>${base}_opacity.png</b>（可选，基础图本身也带透明）`:''}${S.exp.height?`<br>置换 Displacement：<b>${base}_height.png</b>（白 = ${ZMAX} mm 高）`:''}<br>纹理尺寸：<b>宽 ${fmt(sup.w)} mm × 高 ${fmt(sup.h)} mm</b>。图片里已经写入了这个物理尺寸（${Math.round(pxW/(sup.w/25.4))} DPI），CLO3D 一般会直接按这个大小放；如果尺寸还是不对，在属性编辑器 Property Editor 的纹理 Texture 里把宽 Width、高 Height 改成上面的毫米数。`+
       (S.repeat!=='straight'&&S.mode==='four'?`<br><br>${S.repeat==='halfdrop'?'半错位':'砖块式'}已合并成一个 ${fmt(sup.w)} × ${fmt(sup.h)} mm 的直接重复图块，在 CLO3D 里直接平铺就是错位效果。`:'')+
-      (S.mode==='border'?'<br><br>花边只在左右方向连续，上下是透明的。':'');$('#exInfo').innerHTML=EX.info(base);
-    {const vis=(S.mode==='piece'&&S.pieces)?S.pieces.filter(p=>!p.hidden):[],nm=vis.filter(p=>p.hasMirror||S.exp.mirror).length;if(vis.length>1||nm)$('#exInfo').innerHTML+=`<br><br><b>批量导出：</b>点「导出全部…到文件夹」会把 <b>${vis.length}</b> 片版片各写一个子文件夹，每片一套独立贴图${nm?`，其中 <b>${nm}</b> 片自动多出一套镜像贴图（右片用）`:''}。预览里显示的是当前这一片。`;}
+      (S.mode==='border'?'<br><br>花边只在左右方向连续，上下是透明的。':''));$('#exInfo').innerHTML=EX.info(base);
+    {const vis=(S.mode==='piece'&&S.pieces)?S.pieces.filter(p=>!p.hidden):[],nm=vis.filter(p=>p.hasMirror||S.exp.mirror).length;if(vis.length>1||nm)$('#exInfo').innerHTML+=opt.lang==='en'?`<br><br><b>Batch export:</b> the folder button writes one subfolder per piece (<b>${vis.length}</b> pieces), each with its own set of textures${nm?`, and <b>${nm}</b> of them also get a mirrored set (for the symmetric piece)`:''}. The preview shows the current piece.`:`<br><br><b>批量导出：</b>点「导出全部…到文件夹」会把 <b>${vis.length}</b> 片版片各写一个子文件夹，每片一套独立贴图${nm?`，其中 <b>${nm}</b> 片自动多出一套镜像贴图（右片用）`:''}。预览里显示的是当前这一片。`;}
     drawExPreview()}catch(err){$('#exStatus').textContent='渲染失败：'+err.message+'（可以试试降低导出像素）'}
   updateDl(r)}
 function updateDl(r){const off=!(EX&&!EX.errs&&!(r&&r.errs.length)&&$('#exConfirm').checked);$('#exDownload').disabled=off;$('#exSaveDir').disabled=off}
@@ -2223,11 +2248,11 @@ try{const lg=localStorage.getItem('lace-studio-lang');if(lg)opt.lang=lg}catch(e)
 resize();fit();setTool('pen');libLoad();renderLibrary();syncPanel();invalidate();buildThumbsSoon();
 i18nApply();
 /* ============ 语言切换（默认中文；英文=去掉中文，少数用词典补全） ============ */
-const I18N_OVR={'蕾丝纹理台':'','版片':'Pieces','← 前':'← Prev','后 →':'Next →','应用':'Apply','选中线的粗细 ×':'Thickness ×','选中线的针大小 ×':'Stitch size ×','针大小 ×':'Stitch size ×','连续方式':'Tiling','单元宽度像素':'Tile width px','导入 CLO 版片 (DXF)…':'Import CLO piece (DXF)…','DXF→mm，通常 1':'DXF→mm, usually 1','结构线 + 模拟 Both':'Both','放一朵花：起针环 + 第一圈 Start a round':'Start a round','自定义 Custom…':'Custom…','自定义 Custom':'Custom','结构':'Structure','没检测到对称片的，也额外导出一份镜像（成对的片会自动镜像）':'Also export a mirror for unpaired pieces (paired ones mirror automatically)'};
+const I18N_OVR={'蕾丝纹理台':'','版片':'Pieces','← 前':'← Prev','后 →':'Next →','应用':'Apply','选中线的粗细 ×':'Thickness ×','选中线的针大小 ×':'Stitch size ×','针大小 ×':'Stitch size ×','连续方式':'Tiling','单元宽度像素':'Tile width px','导入 CLO 版片 (DXF)…':'Import CLO piece (DXF)…','DXF→mm，通常 1':'DXF→mm, usually 1','结构线 + 模拟 Both':'Both','放一朵花：起针环 + 第一圈 Start a round':'Start a round','自定义 Custom…':'Custom…','自定义 Custom':'Custom','结构':'Structure','我已在平铺预览里看过接缝，确认连续':'I have checked the seams in the preview and confirm it tiles continuously','没检测到对称片的，也额外导出一份镜像（成对的片会自动镜像）':'Also export a mirror for unpaired pieces (paired ones mirror automatically)'};
 const stripZh=t=>t.replace(/[\u2026\u3000-\u303f\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uffef]/g,'').replace(/\s{2,}/g,' ').replace(/^[\s·\/|,–—-]+|[\s·\/|,]+$/g,'').trim();
 function i18nText(raw){const key=(raw||'').trim();if(key in I18N_OVR)return I18N_OVR[key];const e=stripZh(raw);return e||raw}
 function i18nApply(){const en=opt.lang==='en';document.body.classList.toggle('en',en);const lb=$('#langBtn');if(lb)lb.textContent=en?'中文':'EN';
-  const sel='header label,header .brand,header select option,header select optgroup,header button[data-act],header #btnExport,aside summary,aside .row>span.l,aside button,aside label.chk,aside select option,aside select optgroup,aside .pal .grp,nav button,#exportDlg button,#exportDlg .row>span.l,#exportDlg label,#exportDlg select option,#exportDlg select optgroup';
+  const sel='header label,header .brand,header select option,header select optgroup,header button[data-act],header #btnExport,aside summary,aside .row>span.l,aside button,aside label.chk,aside select option,aside select optgroup,aside .pal .grp,nav button,#exportDlg button,#exportDlg .row>span.l,#exportDlg label,#exportDlg select option,#exportDlg select optgroup,#exportDlg b';
   document.querySelectorAll(sel).forEach(el=>{
     if(el.tagName==='OPTGROUP'){if(el.__zh===undefined)el.__zh=el.label;el.label=en?i18nText(el.__zh):el.__zh;return}
     el.childNodes.forEach(n=>{if(n.nodeType!==3)return;if(n.__zh===undefined){if(!n.nodeValue.trim())return;n.__zh=n.nodeValue}if(n.__zh===undefined)return;
