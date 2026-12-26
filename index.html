@@ -1369,6 +1369,7 @@ function opacityFrom(c){const w=c.width,h=c.height,d=c.getContext('2d').getImage
 /* ============ 视图 ============ */
 const cv=$('#cv'),ctx=cv.getContext('2d');let dpr=1;const V={s:4,ox:0,oy:0};
 let tile=null,tileN=null,tilePPM=0,tileSS=0,dirty=true,raf=0,interacting=false,wheelT=0,saveT=0,glErr=null;
+let vtile=null,vtileN=null,vReg=null,vPPM=0;
 let hoverLine=null,hoverSnap=null,hoverAnc=null,tool='pen',sel=new Set(),selNode=null,selNodes=new Set(),drawing=null,drag=null,spaceDown=false,mouse={x:0,y:0},pickCenter=false;
 const opt={view:'both',dim:true,normal:false,bg:'#f3eedf',lang:'zh'};
 const toMM=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left-V.ox)/V.s,y:(e.clientY-r.top-V.oy)/V.s}};
@@ -1376,13 +1377,24 @@ const sX=x=>x*V.s+V.ox,sY=y=>y*V.s+V.oy;
 function resize(){const r=cv.parentElement.getBoundingClientRect();dpr=window.devicePixelRatio||1;cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr);cv.style.width=r.width+'px';cv.style.height=r.height+'px';schedule()}
 function fit(){const r=cv.parentElement.getBoundingClientRect();const vw=S.mode==='border'?S.W*2.6:S.W*1.75,vh=S.mode==='border'?S.H*3.2:S.H*1.75;
   V.s=Math.min(r.width/vw,r.height/vh);V.ox=r.width/2-S.W/2*V.s;V.oy=r.height/2-S.H/2*V.s;schedule()}
-function invalidate(){for(const p of S.paths)updateAuto(p);sceneVer++;dirty=true;schedule();clearTimeout(saveT);saveT=setTimeout(autosave,800)}
+function invalidate(){for(const p of S.paths)updateAuto(p);sceneVer++;dirty=true;vReg=null;schedule();clearTimeout(saveT);saveT=setTimeout(autosave,800)}
 function schedule(){if(!raf)raf=requestAnimationFrame(frame)}
 function targetPPM(){const side=Math.min(4000,(((typeof G!=='undefined')&&G.max)||4096)-96);const cap=side/Math.max(S.W,S.H);return Math.max(1,Math.min(cap,V.s*dpr))}
 let idleT=0;
 function frame(){raf=0;const want=targetPPM(),ss=2;
-  if(opt.view!=='struct'&&(dirty||!tile||(opt.normal&&!tileN))||opt.view!=='struct'&&(!interacting&&(want>tilePPM*1.25||want<tilePPM*.6))){rebuildTile(want,ss);dirty=false;updateChip()}
+  if(S.mode==='piece'){if(opt.view!=='struct'&&(dirty||!vtile||(opt.normal&&!vtileN)||(!interacting&&!viewCovered()))){rebuildView(ss);dirty=false;updateChip()}}
+  else if(opt.view!=='struct'&&(dirty||!tile||(opt.normal&&!tileN)||(!interacting&&(want>tilePPM*1.25||want<tilePPM*.6)))){rebuildTile(want,ss);dirty=false;updateChip()}
   draw();if(interacting){clearTimeout(idleT);idleT=setTimeout(()=>{if(!drag){interacting=false;schedule()}},250)}}
+/* 可见区域是否已被当前视口贴图覆盖（且分辨率接近） */
+function viewCovered(){if(!vReg||!vtile&&!opt.normal||(opt.normal&&!vtileN))return false;const w=cv.width/dpr,h=cv.height/dpr,rx=-V.ox/V.s,ry=-V.oy/V.s,rw=w/V.s,rh=h/V.s;
+  return rx>=vReg.rx-0.01&&ry>=vReg.ry-0.01&&rx+rw<=vReg.rx+vReg.rw+0.01&&ry+rh<=vReg.ry+vReg.rh+0.01&&vPPM>0&&Math.abs(vPPM-V.s*dpr)/vPPM<0.3}
+/* 版片模式：只渲染可见区域（带边距），按屏幕分辨率 —— 放多大都清晰，渲染量≈画布大小 */
+function rebuildView(ss){const w=cv.width/dpr,h=cv.height/dpr,rx=-V.ox/V.s,ry=-V.oy/V.s,rw=w/V.s,rh=h/V.s,pad=2,mx=rw*0.18,my=rh*0.18;
+  const x0=Math.max(-pad,rx-mx),y0=Math.max(-pad,ry-my),x1=Math.min(S.W+pad,rx+rw+mx),y1=Math.min(S.H+pad,ry+rh+my);
+  const rW=Math.max(1,x1-x0),rH=Math.max(1,y1-y0),ppm=Math.max(1,V.s*dpr),k=opt.normal?'n':'c';
+  const pw=Math.max(8,Math.round(rW*ppm)),ph=Math.max(4,Math.round(rH*ppm));
+  try{const t=renderRegion(x0,y0,rW,rH,pw,ph,ss,[k])[k];if(k==='n')vtileN=t;else{vtile=t;vtileN=null}vReg={rx:x0,ry:y0,rw:rW,rh:rH};vPPM=ppm;glErr=null}
+  catch(e){glErr=e.message;console.error(e);updateHint()}}
 function rebuildTile(ppm,ss){const pw=Math.max(8,Math.round(S.W*ppm)),ph=Math.max(4,Math.round(S.H*ppm)),k=opt.normal?'n':'c';
   try{const t=renderRegion(0,0,S.W,S.H,pw,ph,ss,[k])[k];
     if(k==='n')tileN=t;else{tile=t;tileN=null}tilePPM=ppm;tileSS=ss;glErr=null}catch(e){glErr=e.message;console.error(e);updateHint()}}
@@ -1392,13 +1404,15 @@ function drawBg(w,h){if(opt.bg==='checker'){if(!checkerPat){const c=mkCanvas(24,
 function bezPath(c,nodes,closed){if(!nodes.length)return;c.moveTo(sX(nodes[0].x),sY(nodes[0].y));const n=nodes.length,segs=closed?n:n-1;
   for(let i=0;i<segs;i++){const a=nodes[i],b=nodes[(i+1)%n];c.bezierCurveTo(sX(a.ox),sY(a.oy),sX(b.ix),sY(b.iy),sX(b.x),sY(b.y))}if(closed)c.closePath()}
 function draw(){const w=cv.width/dpr,h=cv.height/dpr;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.globalAlpha=1;drawBg(w,h);
-  const W=S.W,H=S.H,img=opt.view==='struct'?null:opt.normal?tileN:tile,border=S.mode==='border',piece=S.mode==='piece';
+  const W=S.W,H=S.H,border=S.mode==='border',piece=S.mode==='piece';
+  const img=opt.view==='struct'?null:(piece?(opt.normal?vtileN:vtile):(opt.normal?tileN:tile));
   if(!S.ref.top)drawRef();
-  if(img){const x0=-V.ox/V.s,y0=-V.oy/V.s,x1=(w-V.ox)/V.s,y1=(h-V.oy)/V.s;
+  if(img&&piece){if(vReg){ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.globalAlpha=1;ctx.drawImage(img,sX(vReg.rx),sY(vReg.ry),vReg.rw*V.s,vReg.rh*V.s)}}
+  else if(img){const x0=-V.ox/V.s,y0=-V.oy/V.s,x1=(w-V.ox)/V.s,y1=(h-V.oy)/V.s;
     let i0=Math.floor(x0/W)-1,i1=Math.ceil(x1/W)+1,j0=Math.floor(y0/H)-1,j1=Math.ceil(y1/H)+1;if(border)j0=j1=0;
     if((i1-i0)>40){i0=-20;i1=20}if((j1-j0)>40){j0=-20;j1=20}
     ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
-    if(!piece)for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){if(!i&&!j)continue;const[dx,dy]=latOff(i,j);ctx.globalAlpha=opt.dim?.5:1;ctx.drawImage(img,sX(dx),sY(dy),W*V.s,H*V.s)}
+    for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){if(!i&&!j)continue;const[dx,dy]=latOff(i,j);ctx.globalAlpha=opt.dim?.5:1;ctx.drawImage(img,sX(dx),sY(dy),W*V.s,H*V.s)}
     ctx.globalAlpha=1;ctx.drawImage(img,sX(0),sY(0),W*V.s,H*V.s)}
   if(S.ref.top)drawRef();
   if(piece)drawPieceOverlay(w,h);
