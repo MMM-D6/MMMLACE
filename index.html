@@ -1507,14 +1507,14 @@ function setHandle(k,side,x,y,alt){if(alt&&k.t==='smooth')k.t='corner';if(k.t===
   if(side==='i'){k.ix=x;k.iy=y}else{k.ox=x;k.oy=y}
   if(k.t==='smooth'){const ox=side==='i'?k.ox:k.ix,oy=side==='i'?k.oy:k.iy,L=Math.hypot(ox-k.x,oy-k.y)||Math.hypot(x-k.x,y-k.y),dx=k.x-x,dy=k.y-y,l=Math.hypot(dx,dy)||1;
     const nx=k.x+dx/l*L,ny=k.y+dy/l*L;if(side==='i'){k.ox=nx;k.oy=ny}else{k.ix=nx;k.iy=ny}}}
-function finishDrawing(silent,deselect){if(!drawing)return;const p=getPath(drawing);if(p&&p.nodes.length<2){S.paths=S.paths.filter(q=>q!==p);sel.delete(p.id)}drawing=null;if(deselect){sel.clear();selNode=null;selNodes.clear()}if(!silent){invalidate();syncPanel()}}
+function finishDrawing(silent,deselect){if(!drawing)return;const p=getPath(drawing);if(p&&p.nodes.length<2){S.paths=S.paths.filter(q=>q!==p);sel.delete(p.id)}drawing=null;selNodes.clear();if(deselect){sel.clear();selNode=null}if(!silent){invalidate();syncPanel()}}
 function setTool(t){finishDrawing();tool=t;selNodes.clear();hoverSt=null;hoverAnc=null;if(t!=='stitch')selSt=null;if(t!=='fill')pickFill(null);$$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));updateCursor();updateHint();schedule()}
 function updateCursor(){cv.style.cursor=spaceDown||tool==='hand'||refMoving?'grab':pickCenter||tool==='fill'||tool==='pen'||tool==='curv'||tool==='ellipse'?'crosshair':'default'}
 const EDIT='画的是结构线（黑色勾线），画完在右边选做法转化 · 点别的线上的点 = 从那里接出新线（点端点 = 接着那条线画）· 点线条 = 选中它编辑 · 点选中线条的线段 = 加点 · 拖动点移动 · 双击点切换直线点（方块）和曲线点（圆点）· Alt+单击点删除 · Shift+单击线条 = 从它上面起新线 · 点空白处画新线 · Esc 取消选中';
 const HINTS={select:'选择 Selection：拖方框上的点缩放（Shift 等比，Alt 从中心），拖上方圆点或四角外侧旋转（Shift 每 15°）· 点选路径（组合会整组选中），空白处拖框多选，Shift 加选/减选，Alt 拖动复制，双击线段加点',
   direct:'直接选择 Direct Selection：可单独选组合里的某条线，空白处拖框多选 · 拖动点移动 · 双击点切换直线点/曲线点 · 双击线段加点 · Alt+单击点删除',
-  pen:'钢笔 Pen：单击 = 直线点，按下拖动 = 拉出手柄的平滑点，点回起点闭合，Enter/Esc 结束 · 拖手柄调整弧度，Alt+拖手柄 = 两边分开 · 双击点 = 直线点 ↔ 平滑点 · '+EDIT,
-  curv:'弯度钢笔 Curvature：单击加曲线点，曲线自动穿过每个点，点回起点闭合，Enter/Esc 结束 · '+EDIT,
+  pen:'钢笔 Pen：单击 = 直线点，按下拖动 = 拉出手柄的平滑点，点回起点闭合，Enter/Esc 结束 · 右键 = 隐藏菜单（选中点：切换曲线/直线点、删点；选中整个图形：导出为资产、存素材库、复制、删除；画线时：完成/闭合） · 拖手柄调整弧度 · Shift+点锚点 = 多选点 · '+EDIT,
+  curv:'弯度钢笔 Curvature：单击加曲线点，曲线自动穿过每个点，点回起点闭合，Enter/Esc 结束 · 右键 = 隐藏菜单（选中点：切换曲线/直线点、删点；选中整个图形：导出为资产、存素材库、复制、删除；画线时：完成/闭合） · '+EDIT,
   ellipse:'椭圆 Ellipse：拖拽画椭圆，Shift 正圆，Alt 从中心',
   fill:'填充 Fill：点结构线围出来的空白区域来填充（用右边「区域填充」里选的填法）· 点已经填过的区域选中它 · Alt+点删除 · 跨过单元边界的区域也会接起来',
   stitch:'针 Stitch：点一针选中它，再点右边的针法缩略图来换针 · Shift+点同一行的另一针选一段 · Delete 删针 · 悬停一针：橙色是它钩进的那一针，蓝色是钩进它的针',hand:'抓手 Hand：拖动画布'};
@@ -1622,12 +1622,25 @@ const ctxMenu=document.createElement('div');ctxMenu.className='ctxmenu';ctxMenu.
 const hideCtx=()=>{ctxMenu.style.display='none'};
 document.addEventListener('pointerdown',e=>{if(!ctxMenu.contains(e.target))hideCtx()},true);
 window.addEventListener('blur',hideCtx);window.addEventListener('scroll',hideCtx,true);
-cv.addEventListener('contextmenu',e=>{e.preventDefault();
-  if((tool==='pen'||tool==='curv'||tool==='direct')&&selNodes.size){
-    const items=[['曲线点 Curve point',()=>applyNodeType('curve')],['直线点 Straight point',()=>applyNodeType('corner')],['删除这些点 Delete points',()=>deleteSelNodes()]];
-    ctxMenu.innerHTML='';for(const[label,fn]of items){const d=document.createElement('div');d.className='cmi';d.textContent=(opt.lang==='en'&&typeof i18nText==='function')?i18nText(label):label;d.onclick=ev=>{ev.stopPropagation();fn();hideCtx()};ctxMenu.appendChild(d)}
-    ctxMenu.style.left=Math.min(e.clientX,innerWidth-170)+'px';ctxMenu.style.top=Math.min(e.clientY,innerHeight-110)+'px';ctxMenu.style.display='block'}
-  else hideCtx()});
+function closeOpenSel(){if(!sel.size)return;hist();for(const p of targets())if(p.nodes.length>2||p.closed)p.closed=!p.closed;invalidate();syncPanel()}
+function delSelPaths(){selNode=null;selNodes.clear();const t=tool;tool='select';deleteSel();tool=t}
+cv.addEventListener('contextmenu',e=>{e.preventDefault();const pen=(tool==='pen'||tool==='curv'||tool==='direct');let items=[];
+  if(pen&&drawing){const p=getPath(drawing);items=[
+    [L('完成这条线 Finish','Finish line'),()=>finishDrawing(false)],
+    [L('闭合并完成 Close & finish','Close & finish'),()=>{if(p&&p.nodes.length>2){hist();p.closed=true}finishDrawing(false)}]];}
+  else if(pen&&selNodes.size){items=[
+    [L('曲线点 Curve point','Curve point'),()=>applyNodeType('curve')],
+    [L('直线点 Straight point','Straight point'),()=>applyNodeType('corner')],
+    [L('删除这些点 Delete points','Delete points'),()=>deleteSelNodes()]];}
+  else if(sel.size){items=[
+    [L('导出为资产 (PNG) Export as asset','Export as asset (PNG)'),()=>exportSelAsset()],
+    [L('存入素材库 Save to library','Save to library'),()=>saveToLibrary()],
+    [L('复制 Duplicate','Duplicate'),()=>duplicate()],
+    [L('闭合 / 断开 Close/Open','Close / open'),()=>closeOpenSel()],
+    [L('删除 Delete','Delete'),()=>delSelPaths()]];}
+  if(!items.length){hideCtx();return}
+  ctxMenu.innerHTML='';for(const[label,fn]of items){const d=document.createElement('div');d.className='cmi';d.textContent=label;d.onclick=ev=>{ev.stopPropagation();fn();hideCtx()};ctxMenu.appendChild(d)}
+  ctxMenu.style.left=Math.min(e.clientX,innerWidth-200)+'px';ctxMenu.style.top=Math.min(e.clientY,innerHeight-10-items.length*30)+'px';ctxMenu.style.display='block'});
 
 function deleteSel(){if(tool==='stitch'&&selSt){stDelete();return}if(tool==='fill'&&selFills.size){hist();S.fills=S.fills.filter(f=>!selFills.has(f.id));pickFill(null);invalidate();syncPanel();return}if((tool==='direct'||tool==='pen'||tool==='curv')&&selNode){const p=getPath(selNode.pid);if(p){hist();deleteNode(p,selNode.idx)}}
   else if(sel.size){hist();const fl=new Set(fillsFollowing(sel));S.fills=S.fills.filter(f=>!fl.has(f));S.paths=S.paths.filter(p=>!sel.has(p.id));sel.clear();drawing=null}invalidate();syncPanel()}
@@ -2210,6 +2223,17 @@ function grabSelection(){const list=targets().filter(p=>p.visible);if(!list.leng
   const fills=fls.map(f=>{const q=clone(f);q.seed={x:f.seed.x-ox,y:f.seed.y-oy};if(q.motif)q.motif=clone(f.motif);return q});
   return{w:b.x2-b.x1+pad*2,h:b.y2-b.y1+pad*2,paths,fills}}
 /* 给一组 paths+fills 渲染一张缩略图 */
+/* 把选中的图形（线+填充）单独渲染成一张透明 PNG 资产 */
+function exportSelAsset(){const d=grabSelection();if(!d){toast(L('先选中要导出的图形','Select a shape first'));return}
+  const prims=[],old=S.paths,tmp=d.paths.map(p=>{const q=clone(p);q.id='as_'+Math.random().toString(36).slice(2);return q});
+  S.paths=tmp;sceneVer++;
+  try{for(const q of tmp){updateAuto(q);prims.push(...geom(q).prims)}for(const f of(d.fills||[])){const q=clone(f);q.id='asf_'+Math.random().toString(36).slice(2);prims.push(...fillGeom(q).prims)}}catch(e){}
+  S.paths=old;sceneVer++;
+  if(!prims.length){toast(L('这个图形还没有可渲染的内容（先转化成做法）','Nothing to render yet (convert to a treatment first)'));return}
+  const w=d.w,h=d.h,px=S.exp.px||2048,pxW=Math.max(1,Math.round(px*w/Math.max(w,h))),pxH=Math.max(1,Math.round(px*h/Math.max(w,h)));
+  try{const rr=renderRegion(0,0,w,h,pxW,pxH,2,['c'],{prims});const nm=cleanName((targets()[0]||{}).name||S.name||'asset')||'asset';
+    pngBlob(rr.c,w,h).then(bl=>{download(bl,`${nm}_${fmt(w)}x${fmt(h)}mm.png`);toast(L('已导出资产 PNG','Asset PNG exported'))});}
+  catch(err){toast(L('导出失败：','Export failed: ')+err.message)}}
 function libThumb(data){const prims=[];const tmp=[];
   for(const p of data.paths){const q=clone(p);q.id='lib_'+Math.random().toString(36).slice(2);tmp.push(q)}
   const old=S.paths;S.paths=tmp;sceneVer++;try{for(const q of tmp){updateAuto(q);prims.push(...geom(q).prims)}
