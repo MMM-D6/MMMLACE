@@ -897,8 +897,12 @@ function addRoundRaw(p,lt,dir){const e=extentOf(p),r=yarnOf(p).r,gap=r*.5,F=outF
   if(stitch&&R&&(R.kind==='chain'||R.kind==='row')){if(R.lt==='ch'||R.lt==='cord')into=true;else if(R.kind==='row'){const b=getPath(R.base);into=!b||baseSide(p,b)===-dir}else into=(R.flip?-1:1)===dir}
   const hNew=stitch?stH(lt):(CENTRED.has(lt)?patternH({row:{lt,kind:'lace'},yarn:p.yarn,thick:p.thick,ss:p.ss}):0);
   let d=(dir>0?e.out:e.in)+gap+(into?hNew:(CENTRED.has(lt)?hNew:0));if(into&&(R.lt==='ch'||R.lt==='cord'))d=(R.lt==='cord'?e.out:r*.6)+hNew;
-  const m=Math.max(p.closed?12:4,Math.min(64,Math.round(L/(gaugeOf().hk*2)))),nodes=[];
-  for(let i=0;i<(p.closed?m:m+1);i++){const q=F.at(i*L/m),x=q.x+q.nx*d*dir,y=q.y+q.ny*d*dir;nodes.push({x,y,ix:x,iy:y,ox:x,oy:y,t:'auto'})}
+  /* 采样前把尖角按偏移距离做小圆角：内圈在尖端平滑收弧，不甩刺/不自交打结（外圈包芯线不受影响） */
+  const _sN=softenCorners(p.nodes,p.closed,d*1.35),_Fs=(_sN===p.nodes)?F:outFrame(Object.assign({},p,{nodes:_sN})),_Ls=_Fs.L;
+  const m=Math.max(p.closed?12:4,Math.min(80,Math.round(_Ls/(gaugeOf().hk*2)))),nodes=[];
+  for(let i=0;i<(p.closed?m:m+1);i++){const q=_Fs.at(i*_Ls/m),x=q.x+q.nx*d*dir,y=q.y+q.ny*d*dir;nodes.push({x,y,ix:x,iy:y,ox:x,oy:y,t:'auto'})}
+  /* 保险：删掉偏移在极窄尖角处自交反折的点 */
+  if(nodes.length>3){const kept=[];const N=nodes.length;for(let i=0;i<N;i++){const a=kept[kept.length-1]||nodes[(i-1+N)%N],b=nodes[i],c=nodes[(i+1)%N];const v1x=b.x-a.x,v1y=b.y-a.y,v2x=c.x-b.x,v2y=c.y-b.y,l1=Math.hypot(v1x,v1y)||1,l2=Math.hypot(v2x,v2y)||1;if((v1x*v2x+v1y*v2y)/(l1*l2)<-0.35){if(!p.closed&&(i===0||i===N-1)){kept.push(b);continue}continue}kept.push(b)}if(kept.length>=(p.closed?6:3))nodes.length=0,nodes.push(...kept)}
   const L2=mkLine(flattenNodes(nodes,p.closed,.25),p.closed).len;if(p.closed&&L2<gaugeOf().hk*3){toast('里面已经没有空间再加一圈了');return null}
   const lv=(p.row?.lv||1)+1,np=newPath(nodes,p.closed,{name:`第 ${lv} 圈 · ${LT[lt].zh}`,color:p.color,sheen:p.sheen,yarn:p.yarn,thick:p.thick,ss:p.ss,sym:clone(p.sym)});
   if(into){const n=geom(p).copies[0]?.tops.length||0,cnt=p.closed?Math.max(3,Math.round(L2/stitchW())):Math.max(1,n);np.row={kind:'row',lt,base:p.id,lv,st:Array.from({length:cnt},()=>({t:lt}))}}
@@ -1581,7 +1585,7 @@ const EDIT='';
 const HINTS={
   select:'选择 Selection · 点选图形（空白拖框多选，Shift 加减选）· 拖动移动，拖框上的点缩放、上方圆点旋转 · Alt 拖 = 复制 · 右键 = 菜单（导出资产 / 存素材库 / 复制 / 删除）',
   direct:'直接选择 Direct · 单独选组合里的线或某个点 · 拖点移动 · 双击点切直线/曲线 · 空白拖框多选 · 右键 = 菜单（切点 / 删点）',
-  pen:'钢笔 Pen · 画：单击落直线点，按住拖出曲线点，回到起点闭合，Enter/Esc 结束 · 改：拖点移动、双击点切直线/曲线、Shift 点锚点多选 · 画完在右边选「做法」把黑色结构线转成蕾丝 · 右键 = 菜单（切点 / 删点 / 完成 / 导出 / 复制）',
+  pen:'钢笔 Pen · 画：空白处单击落直线点、按住拖出曲线点，回起点闭合，Enter/Esc 结束 · 续画：Alt+点线迹上的点 · 改：单击点=选中拖动，双击=切直/曲线，Shift=多选点，删点用右键 · 右键 = 菜单',
   curv:'弯度钢笔 Curvature · 依次单击落点，曲线自动穿过每个点，回到起点闭合，Enter/Esc 结束 · 右键 = 菜单',
   ellipse:'椭圆 Ellipse · 拖拽画椭圆，Shift 正圆，Alt 从中心',
   fill:'填充 Fill · 点结构线围出的空白区域填充（用右边选的填法）· 点已填区域选中它，Alt 点删除 · 拖区域里的橙点移动填充',
@@ -1596,31 +1600,26 @@ cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const pt
   if(e.button!==0)return;const snap=JSON.stringify(S);
   if(tool==='stitch'){stitchDown(pt,e);return}
   if(tool==='fill'){fillDown(pt,e);return}
-  if((tool==='pen'||tool==='direct')&&!e.shiftKey){const hh=hitHandle(pt);if(hh){drag={type:'handle',pid:hh.p.id,idx:hh.i,side:hh.side,snap};interacting=true;return}}
+  if((tool==='pen'||tool==='direct')&&!e.shiftKey&&!e.altKey){const hh=hitHandle(pt);if(hh){drag={type:'handle',pid:hh.p.id,idx:hh.i,side:hh.side,snap};interacting=true;return}}
   if(tool==='pen'||tool==='curv'){const curv=tool==='curv';let p=drawing&&getPath(drawing);
-    /* 闭合 */
+    /* 回到起点=闭合 */
     if(p&&p.nodes.length>=2){const f=p.nodes[0];if(Math.hypot(pt.x-f.x,pt.y-f.y)*V.s<8){hist();p.closed=true;finishDrawing();return}}
-    /* Shift 多选点：按住 Shift 点锚点加入/移出选择，右键可批量切换曲线点/直线点 */
-    if(e.shiftKey&&!drawing){const hm=hitAnchor(pt,S.paths.filter(q=>q.visible));if(hm){const k=nodeKey(hm.p.id,hm.i);if(selNodes.has(k))selNodes.delete(k);else{selNodes.add(k);sel.add(hm.p.id)}selNode={pid:hm.p.id,idx:hm.i};syncPanel();schedule();return}}
-    /* 没在画时点到别的线（未选中）的锚点：端点 = 接着这条线画；中间的点 = 从这个点接出一条新线 */
-    if(!drawing&&!e.shiftKey&&!e.altKey){const hb=hitAnchor(pt,S.paths.filter(q=>q.visible&&!sel.has(q.id)));
+    /* Shift=多选点；Shift 点空白不做事 */
+    if(e.shiftKey&&!drawing){const hm=hitAnchor(pt,S.paths.filter(q=>q.visible));if(hm){const k=nodeKey(hm.p.id,hm.i);if(selNodes.has(k))selNodes.delete(k);else{selNodes.add(k);sel.add(hm.p.id)}selNode={pid:hm.p.id,idx:hm.i};syncPanel();schedule()}return}
+    /* Alt+点 = 从该点继续画（端点=接着画，中间点=接出新线） */
+    if(e.altKey&&!drawing){const hb=hitAnchor(pt,S.paths.filter(q=>q.visible));
       if(hb){const n=hb.p.nodes[hb.i],end=!hb.p.closed&&hb.p.nodes.length>1&&(hb.i===0||hb.i===hb.p.nodes.length-1);hist();hoverAnc=null;
         if(end){if(hb.i===0)reversePath(hb.p);drawing=hb.p.id;sel=new Set([hb.p.id]);selNode={pid:hb.p.id,idx:hb.p.nodes.length-1}}
         else{const np=newPath([{x:n.x,y:n.y,ix:n.x,iy:n.y,ox:n.x,oy:n.y,t:curv?'auto':'corner'}],false);drawing=np.id;sel=new Set([np.id]);selNode={pid:np.id,idx:0}}
-        invalidate();syncPanel();return}}
-    /* 点：Alt 删除，否则选中并拖动；未在画时点开放路径端点可接着画 */
+        invalidate();syncPanel();return}
+      return}
+    /* 单击点=选中并拖动（续画请按 Alt） */
     const ha=hitAnchor(pt,drawing?editable():[...editable(),...S.paths.filter(q=>q.visible&&!sel.has(q.id))]);
-    if(ha&&!(e.shiftKey&&!drawing&&!sel.has(ha.p.id))){if(e.altKey){hist();deleteNode(ha.p,ha.i);invalidate();syncPanel();return}
-      const wasSel=sel.has(ha.p.id);sel=new Set([ha.p.id]);
-      if(!drawing&&wasSel&&!ha.p.closed&&(ha.i===0||ha.i===ha.p.nodes.length-1)&&ha.p.nodes.length>1){if(ha.i===0)reversePath(ha.p);drawing=ha.p.id;selNode={pid:ha.p.id,idx:ha.p.nodes.length-1}}
-      else selNode={pid:ha.p.id,idx:ha.i};
-      selNodes=new Set([selNode.pid+'|'+selNode.idx]);drag={type:'anchor',pid:ha.p.id,idx:selNode.idx,last:pt,snap};interacting=true;syncPanel();schedule();return}
-    /* 线段上加点 */
-    /* 点到别的线条：选中它来编辑（不会画新线） */
+    if(ha){sel=new Set([ha.p.id]);selNode={pid:ha.p.id,idx:ha.i};selNodes=new Set([selNode.pid+'|'+selNode.idx]);
+      drag={type:'anchor',pid:ha.p.id,idx:ha.i,last:pt,snap,link:coincidentNodes(ha.p.id,ha.i)};interacting=true;syncPanel();schedule();return}
+    /* 不在画时点线身=选中该线编辑（不再自动在线上加点） */
     if(!drawing&&!e.shiftKey){const hl=hitLine(pt);if(hl&&!sel.has(hl.id)){sel=new Set([hl.id]);selNode=null;selNodes.clear();hoverLine=null;syncPanel();schedule();return}}
-    if(!drawing&&!e.shiftKey){const hs=hitSeg(pt,targets().filter(q=>q.visible));if(hs){hist();const idx=splitAt(hs.p,hs.i,hs.t);selNode={pid:hs.p.id,idx};drag={type:'anchor',pid:hs.p.id,idx,last:pt};interacting=true;invalidate();syncPanel();return}}
-    /* 新点 */
-    /* 新点：落在已有线条或锚点上会自动吸附（可以从现有的线上起线、或接到线上） */
+    /* 新点：空白处落点。只在画或 Shift 时吸附 */
     const sn=(drawing||e.shiftKey)?snapTarget(pt,drawing):null,q=sn||pt;
     hist();if(!p){p=newPath([],false);drawing=p.id;sel=new Set([p.id])}
     p.nodes.push({x:q.x,y:q.y,ix:q.x,iy:q.y,ox:q.x,oy:q.y,t:curv?'auto':'corner'});selNode={pid:p.id,idx:p.nodes.length-1};
@@ -1630,7 +1629,7 @@ cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const pt
   if(tool==='direct'){const tol=7/V.s;
     const ha=hitAnchor(pt,[...targets(),...S.paths.filter(p=>p.visible&&!sel.has(p.id))]);
     if(ha){sel=new Set([ha.p.id]);if(e.altKey){hist();deleteNode(ha.p,ha.i);invalidate();syncPanel();return}
-      selNode={pid:ha.p.id,idx:ha.i};drag={type:'anchor',pid:ha.p.id,idx:ha.i,last:pt,snap};interacting=true;syncPanel();schedule();return}
+      selNode={pid:ha.p.id,idx:ha.i};drag={type:'anchor',pid:ha.p.id,idx:ha.i,last:pt,snap,link:coincidentNodes(ha.p.id,ha.i)};interacting=true;syncPanel();schedule();return}
     const p=hitPath(pt);if(p){sel=new Set([p.id]);selNode=null;startMove(pt,snap,false)}else{if(!e.shiftKey)sel.clear();selNode=null;drag={type:'marquee',start:pt,end:pt,base:new Set(sel),grp:false}}syncPanel();schedule();return}
   if(tool==='select'){const hx=hitXf(e);
     if(!hx){const sst=selStamp&&getStamp(selStamp);
@@ -1643,6 +1642,7 @@ cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const pt
     if(p){const ids=groupIds(p);if(e.shiftKey){const on=sel.has(p.id);ids.forEach(i=>on?sel.delete(i):sel.add(i))}else if(!sel.has(p.id))sel=new Set(ids);
       if(e.altKey&&sel.size){hist();duplicate(0,true)}startMove(pt,snap,e.altKey)}
     else{if(!e.shiftKey)sel.clear();drag={type:'marquee',start:pt,end:pt,base:new Set(sel),grp:true}}selNode=null;syncPanel();schedule()}});
+function coincidentNodes(pid,idx){const b=getPath(pid);if(!b)return[];const n=b.nodes[idx],eps=.06,out=[];for(const q of S.paths){if(!q.visible)continue;for(let i=0;i<q.nodes.length;i++){if(q.id===pid&&i===idx)continue;const m=q.nodes[i];if(Math.abs(m.x-n.x)<eps&&Math.abs(m.y-n.y)<eps)out.push({pid:q.id,idx:i})}}return out}
 function groupIds(p){return p.g?S.paths.filter(q=>q.g===p.g).map(q=>q.id):[p.id]}
 function applyMarquee(){const d=drag,x1=Math.min(d.start.x,d.end.x),x2=Math.max(d.start.x,d.end.x),y1=Math.min(d.start.y,d.end.y),y2=Math.max(d.start.y,d.end.y);
   const ns=new Set(d.base);for(const p of S.paths){if(!p.visible)continue;let hit=false;
@@ -1661,7 +1661,7 @@ cv.addEventListener('pointermove',e=>{const pt=toMM(e);mouse=pt;$('#stPos').text
   if(drag.type==='stampscale'){const st=getStamp(drag.id);if(st)st.w=Math.max(3,pt.x-st.x);schedule();return}
   if(drag.snap&&!drag.pushed){pushSnap(drag.snap);drag.pushed=true}
   const p=getPath(drag.pid);
-  if(drag.type==='anchor'){moveNode(p.nodes[drag.idx],pt.x-drag.last.x,pt.y-drag.last.y);drag.last=pt}
+  if(drag.type==='anchor'){const _dx=pt.x-drag.last.x,_dy=pt.y-drag.last.y;moveNode(p.nodes[drag.idx],_dx,_dy);if(drag.link)for(const l of drag.link){const lp=getPath(l.pid);if(lp&&lp.nodes[l.idx])moveNode(lp.nodes[l.idx],_dx,_dy)}drag.last=pt}
   else if(drag.type==='handle'){setHandle(p.nodes[drag.idx],drag.side,pt.x,pt.y,e.altKey)}
   else if(drag.type==='newpt'){/* 钢笔按下拖动：拉出手柄，成为平滑点 */const k=p.nodes[drag.idx];if(Math.hypot(pt.x-k.x,pt.y-k.y)*V.s>3){k.t='smooth';k.ox=pt.x;k.oy=pt.y;if(e.altKey){k.t='corner';k.ix=k.x;k.iy=k.y}else{k.ix=2*k.x-pt.x;k.iy=2*k.y-pt.y}}}
   else if(drag.type==='xf'){const b=drag.b,c=drag.c;let F;
