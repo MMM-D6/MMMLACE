@@ -1378,7 +1378,7 @@ function fit(){const r=cv.parentElement.getBoundingClientRect();const vw=S.mode=
   V.s=Math.min(r.width/vw,r.height/vh);V.ox=r.width/2-S.W/2*V.s;V.oy=r.height/2-S.H/2*V.s;schedule()}
 function invalidate(){for(const p of S.paths)updateAuto(p);sceneVer++;dirty=true;schedule();clearTimeout(saveT);saveT=setTimeout(autosave,800)}
 function schedule(){if(!raf)raf=requestAnimationFrame(frame)}
-function targetPPM(){const cap=1400/Math.max(S.W,S.H);return Math.max(1,Math.min(cap,V.s*dpr))}
+function targetPPM(){const side=Math.min(4000,(((typeof G!=='undefined')&&G.max)||4096)-96);const cap=side/Math.max(S.W,S.H);return Math.max(1,Math.min(cap,V.s*dpr))}
 let idleT=0;
 function frame(){raf=0;const want=targetPPM(),ss=2;
   if(opt.view!=='struct'&&(dirty||!tile||(opt.normal&&!tileN))||opt.view!=='struct'&&(!interacting&&(want>tilePPM*1.25||want<tilePPM*.6))){rebuildTile(want,ss);dirty=false;updateChip()}
