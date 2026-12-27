@@ -562,10 +562,16 @@ function canon(x,y){const W=S.W,H=S.H;if(S.mode==='piece')return[x,y];if(S.mode=
   if(S.repeat==='brick'){const j=Math.floor(y/H);x-=mod(j,2)?W/2:0;return[mod(x,W),mod(y,H)]}
   return[mod(x,W),mod(y,H)]}
 function bboxOf(pts){let x1=Infinity,y1=Infinity,x2=-Infinity,y2=-Infinity;for(const q of pts){if(q.x<x1)x1=q.x;if(q.y<y1)y1=q.y;if(q.x>x2)x2=q.x;if(q.y>y2)y2=q.y}return{x1,y1,x2,y2}}
-function scene(){if(sceneC&&sceneC.v===sceneVer)return sceneC;const lines=[];
-  for(const p of S.paths){if(!p.visible||p.nodes.length<2)continue;const f=flat(p);
-    symMats(p.sym).forEach((m,ci)=>{const pts=f.map(q=>{const[x,y]=xf(m,q.x,q.y);return{x,y}});lines.push({p,ci,pts,closed:p.closed,bb:bboxOf(pts),sim:!!(p.row&&p.row.lt!=='none')})})}
-  sceneC={v:sceneVer,lines,env:new Map(),key:JSON.stringify([S.paths.map(p=>[p.id,p.nodes,p.closed,p.sym,p.visible,p.thick||1,p.row?p.row.lt:0]),S.W,S.H,S.mode,S.repeat,S.gauge,S.mode==='piece'?S.pieceActive+':'+(S.pieces[S.pieceActive]||{}).id:0])};return sceneC}
+function scene(){if(sceneC&&sceneC.v===sceneVer)return sceneC;const lines=[],info=[];
+  for(const p of S.paths){if(!p.visible||p.nodes.length<2)continue;const f=flat(p);let pbb=null;
+    symMats(p.sym).forEach((m,ci)=>{const pts=f.map(q=>{const[x,y]=xf(m,q.x,q.y);return{x,y}});const bb=bboxOf(pts);lines.push({p,ci,pts,closed:p.closed,bb,sim:!!(p.row&&p.row.lt!=='none')});pbb=pbb?{x1:Math.min(pbb.x1,bb.x1),y1:Math.min(pbb.y1,bb.y1),x2:Math.max(pbb.x2,bb.x2),y2:Math.max(pbb.y2,bb.y2)}:{x1:bb.x1,y1:bb.y1,x2:bb.x2,y2:bb.y2}});
+    let h=2166136261>>>0;const nd=p.nodes;for(let i=0;i<nd.length;i++){const n=nd[i];h=Math.imul(h^((n.x*1000)|0),16777619)>>>0;h=Math.imul(h^((n.y*1000)|0),16777619)>>>0;h=Math.imul(h^((n.ix*1000)|0),16777619)>>>0;h=Math.imul(h^((n.iy*1000)|0),16777619)>>>0;h=Math.imul(h^((n.ox*1000)|0),16777619)>>>0;h=Math.imul(h^((n.oy*1000)|0),16777619)>>>0}
+    h=Math.imul(h^(p.closed?1:0),16777619)>>>0;h=Math.imul(h^hashStr(JSON.stringify(p.sym||0)),16777619)>>>0;
+    info.push({id:p.id,bb:pbb,nh:h})}
+  const localSig=new Map();
+  for(const a of info){let sgn=a.nh>>>0,ab=a.bb;if(ab)for(const b of info){if(b===a||!b.bb)continue;if(b.bb.x1<=ab.x2+2&&b.bb.x2>=ab.x1-2&&b.bb.y1<=ab.y2+2&&b.bb.y2>=ab.y1-2)sgn=Math.imul(sgn,31)+b.nh>>>0}localSig.set(a.id,sgn)}
+  const gkey=JSON.stringify([S.W,S.H,S.mode,S.repeat,S.gauge,S.mode==='piece'?S.pieceActive+':'+(S.pieces[S.pieceActive]||{}).id:0]);
+  sceneC={v:sceneVer,lines,env:new Map(),localSig,gkey,key:JSON.stringify([S.paths.map(p=>[p.id,p.nodes,p.closed,p.sym,p.visible,p.thick||1,p.row?p.row.lt:0]),S.W,S.H,S.mode,S.repeat,S.gauge,S.mode==='piece'?S.pieceActive+':'+(S.pieces[S.pieceActive]||{}).id:0])};return sceneC}
 function segX(a,b,c,d){const r1x=b.x-a.x,r1y=b.y-a.y,r2x=d.x-c.x,r2y=d.y-c.y,den=r1x*r2y-r1y*r2x;if(Math.abs(den)<1e-12)return null;
   const t=((c.x-a.x)*r2y-(c.y-a.y)*r2x)/den,u=((c.x-a.x)*r1y-(c.y-a.y)*r1x)/den;if(t<0||t>1||u<0||u>1)return null;return{x:a.x+r1x*t,y:a.y+r1y*t}}
 function nearOnLine(E,pts,closed){let best=null,bd=Infinity;const n=closed?pts.length:pts.length-1;
@@ -820,7 +826,7 @@ const geoCache=new Map();
 function geom(p,depth=0){return withSS(p.ss,()=>geomRaw(p,depth))}
 function geomRaw(p,depth=0){const R=p.row,base=R&&R.kind==='row'&&R.base?getPath(R.base):null;
   const bg=base&&base!==p&&depth<64?geom(base,depth+1):null;
-  const sc=scene(),key=JSON.stringify([{...p,color:0,sheen:0},S.gauge])+'|'+sc.key+'|'+(bg?bg.key:'');let g=geoCache.get(p.id);if(g&&g.key===key)return g;
+  const sc=scene(),key=p.id+'|'+(p.yarn||'')+'|'+(p.thick||1)+'|'+(p.ss||1)+'|'+(p.vary||0)+'|'+(p.g||'')+'|'+(p.row?JSON.stringify(p.row):'0')+'|'+(sc.localSig.get(p.id)||0)+'|'+sc.gkey+'|'+(bg?bg.key:'');let g=geoCache.get(p.id);if(g&&g.key===key)return g;
   const prims=[],copies=[],Y=yarnOf(p),r=Y.r,gg={r},mats=symMats(p.sym);
   mats.forEach((m,mi)=>{const cp={tops:[],anch:[],ctr:[],ring:null,w:0};copies.push(cp);if(!R||R.lt==='none'||p.nodes.length<2)return;
     const nodes=xfNodes(m,p.nodes),pts=flattenNodes(nodes,p.closed,.25);if(pts.length<2)return;const line0=mkLine(pts,p.closed),L=line0.len;if(L<1e-6)return;
@@ -1415,7 +1421,7 @@ function renderRegion(rx,ry,rw,rh,pw,ph,ssWant,want=['c','n','h'],parts={}){cons
   /* 收集实例 */
   const vis=S.paths.filter(p=>p.visible),lists=[];let n=0;
   const hasMask=0;if(parts.prims){lists.push([parts.prims,0,0]);n+=parts.prims.length}
-  else{const _edit=interacting?editingPathIds():null;for(const p of vis){const g=(_edit&&!_edit.has(p.id)&&geoCache.get(p.id))?geoCache.get(p.id):geom(p);if(!g.prims.length)continue;for(const[dx,dy]of offsetsFor(g.bbox,vx,vy,vw,vh)){lists.push([g.prims,dx,dy]);n+=g.prims.length}}
+  else{const _edit=interacting?editingPathIds():null;for(const p of vis){const lo=lineOff.get(p.id);const g=lo?(geoCache.get(p.id)||geom(p)):((_edit&&!_edit.has(p.id)&&geoCache.get(p.id))?geoCache.get(p.id):geom(p));if(!g.prims.length)continue;const ox=lo?lo[0]:0,oy=lo?lo[1]:0,bb=lo?{x1:g.bbox.x1+ox,y1:g.bbox.y1+oy,x2:g.bbox.x2+ox,y2:g.bbox.y2+oy}:g.bbox;for(const[dx,dy]of offsetsFor(bb,vx,vy,vw,vh)){lists.push([g.prims,dx+ox,dy+oy]);n+=g.prims.length}}
     for(const f of S.fills){if(f.visible===false)continue;const g=(interacting&&fillCache.get(f.id))?fillCache.get(f.id):fillGeom(f);if(!g.prims.length)continue;const o=fillOff.get(f.id)||[0,0],bb={x1:g.bbox.x1+o[0],y1:g.bbox.y1+o[1],x2:g.bbox.x2+o[0],y2:g.bbox.y2+o[1]};for(const[dx,dy]of offsetsFor(bb,vx,vy,vw,vh)){lists.push([g.prims,dx+o[0],dy+o[1]]);n+=g.prims.length}}}
   const A=new Float32Array(Math.max(1,n)*15);let k=0;
   for(const[pr,dx,dy]of lists)for(const q of pr){const c=rgbF(q.c);A[k++]=q.x0+dx;A[k++]=q.y0+dy;A[k++]=q.x1+dx;A[k++]=q.y1+dy;A[k++]=q.r;A[k++]=q.z;A[k++]=q.lift;A[k++]=q.f;A[k++]=c[0];A[k++]=c[1];A[k++]=c[2];A[k++]=q.sh;A[k++]=q.sd;A[k++]=q.t0??0;A[k++]=q.t1??1}
@@ -1712,7 +1718,7 @@ cv.addEventListener('pointermove',e=>{const pt=toMM(e);mouse=pt;$('#stPos').text
       F=(x,y)=>[ax+(x-ax)*sx,ay+(y-ay)*sy];drag.label=Math.round(Math.abs(sx)*100)+'% × '+Math.round(Math.abs(sy)*100)+'%'}
     for(const o of drag.orig){const q=getPath(o.id);if(!q)continue;q.nodes=clone(o.nodes);q.nodes.forEach(n=>{[n.x,n.y]=F(n.x,n.y);[n.ix,n.iy]=F(n.ix,n.iy);[n.ox,n.oy]=F(n.ox,n.oy)});[q.sym.cx,q.sym.cy]=F(o.cx,o.cy)}
     for(const o of drag.fills){const f=getFill(o.id);if(!f)continue;const[x,y]=F(o.seed.x,o.seed.y);f.seed={x:+x.toFixed(3),y:+y.toFixed(3)}}}
-  else if(drag.type==='move'){const dx=pt.x-drag.start.x,dy=pt.y-drag.start.y;for(const o of drag.orig){const q=getPath(o.id);if(!q)continue;q.nodes=clone(o.nodes);q.nodes.forEach(n=>moveNode(n,dx,dy));q.sym.cx=+(o.cx+dx).toFixed(3);q.sym.cy=+(o.cy+dy).toFixed(3)}
+  else if(drag.type==='move'){const dx=pt.x-drag.start.x,dy=pt.y-drag.start.y;for(const o of drag.orig){const q=getPath(o.id);if(!q)continue;q.nodes=clone(o.nodes);q.nodes.forEach(n=>moveNode(n,dx,dy));q.sym.cx=+(o.cx+dx).toFixed(3);q.sym.cy=+(o.cy+dy).toFixed(3);lineOff.set(o.id,[dx,dy])}
     if(drag.weld)for(const w of drag.weld){const q=getPath(w.pid);if(!q||!q.nodes[w.idx])continue;const nn=clone(w.node);moveNode(nn,dx,dy);const lv=q.nodes[w.idx];lv.x=nn.x;lv.y=nn.y;lv.ix=nn.ix;lv.iy=nn.iy;lv.ox=nn.ox;lv.oy=nn.oy}
     for(const o of drag.fills){const f=getFill(o.id);if(!f)continue;f.seed={x:+(o.seed.x+dx).toFixed(3),y:+(o.seed.y+dy).toFixed(3)};fillOff.set(f.id,[dx,dy])}}
   else if(drag.type==='seed'){const f=getFill(drag.fid);if(f)f.seed={x:+pt.x.toFixed(3),y:+pt.y.toFixed(3)}}
@@ -1720,7 +1726,7 @@ cv.addEventListener('pointermove',e=>{const pt=toMM(e);mouse=pt;$('#stPos').text
   else if(drag.type==='ellipse'){let x0=drag.start.x,y0=drag.start.y,rx=Math.abs(pt.x-x0),ry=Math.abs(pt.y-y0);if(e.shiftKey)rx=ry=Math.max(rx,ry);
     let cx,cy;if(e.altKey){cx=x0;cy=y0}else{rx/=2;ry/=2;cx=x0+Math.sign(pt.x-x0||1)*rx;cy=y0+Math.sign(pt.y-y0||1)*ry}p.nodes=ellipseNodes(cx,cy,Math.max(rx,.01),Math.max(ry,.01))}
   invalidate()});
-cv.addEventListener('pointerup',e=>{if(!drag)return;const d=drag;drag=null;fillOff.clear();
+cv.addEventListener('pointerup',e=>{if(!drag)return;const d=drag;drag=null;fillOff.clear();lineOff.clear();
   if(d.type==='ellipse'){const p=getPath(d.pid);const pt=toMM(e);if(Math.hypot(pt.x-d.start.x,pt.y-d.start.y)<.3)p.nodes=ellipseNodes(d.start.x,d.start.y,2,2)}
   updateCursor();invalidate();syncPanel()});
 cv.addEventListener('dblclick',e=>{const pt=toMM(e);
@@ -1872,6 +1878,7 @@ function fillsFollowing(ids){const out=[];if(!ids.size)return out;
     for(let k=0;k<edge.length;k+=st){const i=edge[k],q=nearestStruct({x:(i%gx+.5)*res,y:(Math.floor(i/gx)+.5)*res},res*3+.8);if(q){tot++;if(ids.has(q.L.p.id)){match++;seen.add(q.L.p.id)}}}
     if(tot&&match/tot>=.5&&seen.size)out.push(f)}return out}
 const fillOff=new Map();/* 拖动时填充先整体平移显示，松手再重新计算 */
+const lineOff=new Map();/* 拖动时被移动的线也整体平移显示（用缓存 prims），不重建几何 */
 /* 区域的半透明标记（结构线视图和填充工具下显示） */
 function fillMaskCanvas(f){const R=regionOf(f);if(!R.n)return null;if(f._mc&&f._mck===f._rk)return f._mc;const{gx,gy}=R.M,c=mkCanvas(gx,gy),x=c.getContext('2d'),id=x.createImageData(gx,gy),d=id.data;
   for(let i=0;i<gx*gy;i++)if(R.mask[i]){d[i*4]=240;d[i*4+1]=160;d[i*4+2]=64;d[i*4+3]=255}x.putImageData(id,0,0);
