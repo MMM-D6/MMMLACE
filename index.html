@@ -914,13 +914,13 @@ function addRoundRaw(p,lt,dir){const e=extentOf(p),r=yarnOf(p).r,gap=r*.5,F=outF
   const hNew=stitch?stH(lt):(CENTRED.has(lt)?patternH({row:{lt,kind:'lace'},yarn:p.yarn,thick:p.thick,ss:p.ss}):0);
   let d=(dir>0?e.out:e.in)+gap+(into?hNew:(CENTRED.has(lt)?hNew:0));if(into&&(R.lt==='ch'||R.lt==='cord'))d=(R.lt==='cord'?e.out:r*.6)+hNew;
   /* 用稳健偏移轨道生成这一圈（miter+斜切+去自交，尖角不甄刺、窄处自动收口） */
-  const _base=simplifyPts(flattenNodes(p.nodes,p.closed,.25),p.closed,Math.max(.2,yarnOf(p).r*.5));let _seg0=null;for(let i=1;i<_base.length;i++){const dx=_base[i].x-_base[0].x,dy=_base[i].y-_base[0].y,l=Math.hypot(dx,dy);if(l>1e-6){_seg0={x:-dy/l,y:dx/l};break}}
+  const _base=simplifyPts(flattenNodes(p.nodes,p.closed,.25),p.closed,Math.max(.08,yarnOf(p).r*.3));let _seg0=null;for(let i=1;i<_base.length;i++){const dx=_base[i].x-_base[0].x,dy=_base[i].y-_base[0].y,l=Math.hypot(dx,dy);if(l>1e-6){_seg0={x:-dy/l,y:dx/l};break}}
   let _mag;
   if(p.closed){const _aB=Math.abs(polyArea(_base)),_t=offsetPoly(_base,true,Math.abs(d)),_inP=Math.abs(polyArea(_t))<_aB;_mag=Math.abs(d)*(((dir<0)===_inP)?1:-1);}
   else{const _q0=F.at(0);_mag=Math.abs(d)*((_seg0&&(_seg0.x*_q0.nx+_seg0.y*_q0.ny)>0)?1:-1)*(dir<0?-1:1);}
   const _off=offsetPoly(_base,p.closed,_mag);
   if(_off.length<(p.closed?3:2)){toast('里面已经没有空间再加一圈了');return null}
-  const nodes=_off.map(q=>({x:q.x,y:q.y,ix:q.x,iy:q.y,ox:q.x,oy:q.y,t:'auto'}));
+  const nodes=_off.map(q=>({x:q.x,y:q.y,ix:q.x,iy:q.y,ox:q.x,oy:q.y,t:'corner'}));
   const L2=mkLine(flattenNodes(nodes,p.closed,.25),p.closed).len;if(p.closed&&L2<gaugeOf().hk*3){toast('里面已经没有空间再加一圈了');return null}
   const lv=(p.row?.lv||1)+1,np=newPath(nodes,p.closed,{name:`第 ${lv} 圈 · ${LT[lt].zh}`,color:p.color,sheen:p.sheen,yarn:p.yarn,thick:p.thick,ss:p.ss,sym:clone(p.sym)});
   if(into){const n=geom(p).copies[0]?.tops.length||0,cnt=p.closed?Math.max(3,Math.round(L2/stitchW())):Math.max(1,n);np.row={kind:'row',lt,base:p.id,lv,st:Array.from({length:cnt},()=>({t:lt}))}}
@@ -1647,7 +1647,7 @@ cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const pt
       drag={type:'anchor',pid:ha.p.id,idx:ha.i,last:pt,snap,link:coincidentNodes(ha.p.id,ha.i)};interacting=true;syncPanel();schedule();return}
     /* 不在画时点线身：先选中该线；已选中再点 = 在线上加点（单击直线点、按住拖出曲线点） */
     if(!drawing&&!e.shiftKey){const hl=hitLine(pt);if(hl&&!sel.has(hl.id)){sel=new Set([hl.id]);selNode=null;selNodes.clear();hoverLine=null;syncPanel();schedule();return}}
-    if(!drawing&&!e.shiftKey){const hs=hitSeg(pt,targets().filter(q=>q.visible));if(hs){hist();const idx=splitAt(hs.p,hs.i,hs.t);sel=new Set([hs.p.id]);selNode={pid:hs.p.id,idx};selNodes=new Set([nodeKey(hs.p.id,idx)]);drag={type:'newpt',pid:hs.p.id,idx,last:pt};interacting=true;invalidate();syncPanel();return}}
+    if(!drawing&&!e.shiftKey){const hs=hitSeg(pt,targets().filter(q=>q.visible));if(hs){hist();const idx=splitAt(hs.p,hs.i,hs.t);sel=new Set([hs.p.id]);selNode={pid:hs.p.id,idx};selNodes=new Set([nodeKey(hs.p.id,idx)]);drag={type:'addpt',pid:hs.p.id,idx,last:pt};interacting=true;invalidate();syncPanel();return}}
     /* 新点：空白处落点。只在画或 Shift 时吸附 */
     const sn=(drawing||e.shiftKey)?snapTarget(pt,drawing):null,q=sn||pt;
     hist();if(!p){p=newPath([],false);drawing=p.id;sel=new Set([p.id])}
@@ -1694,6 +1694,7 @@ cv.addEventListener('pointermove',e=>{const pt=toMM(e);mouse=pt;$('#stPos').text
   if(drag.type==='anchor'){const _dx=pt.x-drag.last.x,_dy=pt.y-drag.last.y;moveNode(p.nodes[drag.idx],_dx,_dy);if(drag.link)for(const l of drag.link){const lp=getPath(l.pid);if(lp&&lp.nodes[l.idx])moveNode(lp.nodes[l.idx],_dx,_dy)}drag.last=pt}
   else if(drag.type==='handle'){setHandle(p.nodes[drag.idx],drag.side,pt.x,pt.y,e.altKey)}
   else if(drag.type==='newpt'){/* 钢笔按下拖动：拉出手柄，成为平滑点 */const k=p.nodes[drag.idx];if(Math.hypot(pt.x-k.x,pt.y-k.y)*V.s>3){k.t='smooth';k.ox=pt.x;k.oy=pt.y;if(e.altKey){k.t='corner';k.ix=k.x;k.iy=k.y}else{k.ix=2*k.x-pt.x;k.iy=2*k.y-pt.y}}}
+  else if(drag.type==='addpt'){/* 线上加点：拖动时点跟光标走并成为曲线点（auto 自动对称平滑，不出 S）；不拖就是直线点 */const k=p.nodes[drag.idx];if(e.altKey){k.t='corner';}else{k.t='auto';}moveNode(k,pt.x-drag.last.x,pt.y-drag.last.y);drag.last=pt}
   else if(drag.type==='xf'){const b=drag.b,c=drag.c;let F;
     if(drag.kind==='rot'){let a=Math.atan2(pt.y-c.y,pt.x-c.x)-drag.a0;if(e.shiftKey)a=Math.round(a/(Math.PI/12))*(Math.PI/12);const ca=Math.cos(a),sa=Math.sin(a);
       F=(x,y)=>[c.x+(x-c.x)*ca-(y-c.y)*sa,c.y+(x-c.x)*sa+(y-c.y)*ca];drag.label=Math.round(a*180/Math.PI)+'°'}
