@@ -358,7 +358,7 @@ function hist(){pushSnap(snapStr())}
 function histThrottle(){if(performance.now()-lastPush>700)hist();else lastPush=performance.now()}
 function undo(){if(!undoS.length)return;finishDrawing(true);redoS.push(snapStr());S=JSON.parse(undoS.pop());afterLoad()}
 function redo(){if(!redoS.length)return;undoS.push(snapStr());S=JSON.parse(redoS.pop());afterLoad()}
-function afterLoad(){restoreStampSrc();loadStamps();const ids=new Set(S.paths.map(p=>p.id));sel=new Set([...sel].filter(i=>ids.has(i)));selNode=null;drawing=null;syncPanel();invalidate()}
+function afterLoad(){restoreStampSrc();pruneCaches();loadStamps();const ids=new Set(S.paths.map(p=>p.id));sel=new Set([...sel].filter(i=>ids.has(i)));selNode=null;drawing=null;syncPanel();invalidate()}
 
 /* ============ 曲线几何 ============ */
 const cub=(p0,p1,p2,p3,t)=>{const u=1-t;return u*u*u*p0+3*u*u*t*p1+3*u*t*t*p2+t*t*t*p3};
@@ -1507,7 +1507,11 @@ const sX=x=>x*V.s+V.ox,sY=y=>y*V.s+V.oy;
 function resize(){const r=cv.parentElement.getBoundingClientRect();dpr=window.devicePixelRatio||1;cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr);cv.style.width=r.width+'px';cv.style.height=r.height+'px';schedule()}
 function fit(){const r=cv.parentElement.getBoundingClientRect();const vw=S.mode==='border'?S.W*2.6:S.W*1.75,vh=S.mode==='border'?S.H*3.2:S.H*1.75;
   V.s=Math.min(r.width/vw,r.height/vh);V.ox=r.width/2-S.W/2*V.s;V.oy=r.height/2-S.H/2*V.s;schedule()}
-function invalidate(){for(const p of S.paths)updateAuto(p);sceneVer++;dirty=true;vReg=null;schedule();clearTimeout(saveT);saveT=setTimeout(autosave,800)}
+function pruneCaches(){const pid=new Set(S.paths.map(p=>p.id)),fid=new Set(S.fills.map(f=>f.id));
+  for(const k of geoCache.keys())if(!pid.has(k))geoCache.delete(k);
+  for(const k of flatCache.keys())if(!pid.has(k))flatCache.delete(k);
+  for(const k of fillCache.keys())if(!fid.has(k))fillCache.delete(k);}
+function invalidate(){for(const p of S.paths)updateAuto(p);pruneCaches();sceneVer++;dirty=true;vReg=null;schedule();clearTimeout(saveT);saveT=setTimeout(autosave,800)}
 function schedule(){if(!raf)raf=requestAnimationFrame(frame)}
 function targetPPM(){const side=Math.min(4000,(((typeof G!=='undefined')&&G.max)||4096)-96);const cap=side/Math.max(S.W,S.H);return Math.max(1,Math.min(cap,V.s*dpr))}
 let idleT=0;
@@ -2124,12 +2128,12 @@ async function importStampFiles(files){for(const f of files){const buf=await f.a
 function delStamp(id){hist();S.stamps=S.stamps.filter(s=>s.id!==id);delete stampImgs[id];if(selStamp===id)selStamp=null;schedule();syncPanel();autosave()}
 function hitStamp(pt){for(let i=S.stamps.length-1;i>=0;i--){const st=S.stamps[i],h=stampH(st),cx=st.x+st.w/2,cy=st.y+h/2;let dx=pt.x-cx,dy=pt.y-cy;if(st.rot){const a=-st.rot*Math.PI/180,c=Math.cos(a),si=Math.sin(a),rx=dx*c-dy*si,ry=dx*si+dy*c;dx=rx;dy=ry;}if(Math.abs(dx)<=st.w/2&&Math.abs(dy)<=h/2)return st}return null}
 function drawStamps(){const list=S.stamps||[];if(!list.length)return;ctx.globalAlpha=1;
-  const one=(st,dx,dy)=>{const im=stampImgs[st.id];if(!im||!im.complete||!im.width)return;const h=stampH(st),w2=st.w*V.s/2,h2=h*V.s/2;ctx.save();ctx.translate(sX(st.x+st.w/2+dx),sY(st.y+h/2+dy));if(st.rot)ctx.rotate(st.rot*Math.PI/180);ctx.drawImage(im,-w2,-h2,w2*2,h2*2);ctx.restore();};
-  if(S.mode==='piece'){for(const st of list)one(st,0,0);return;}
-  const W=S.W,H=S.H,w=cv.width/dpr,h=cv.height/dpr,x0=-V.ox/V.s,y0=-V.oy/V.s,x1=(w-V.ox)/V.s,y1=(h-V.oy)/V.s;
-  let i0=Math.floor(x0/W)-1,i1=Math.ceil(x1/W)+1,j0=Math.floor(y0/H)-1,j1=Math.ceil(y1/H)+1;if(S.mode==='border')j0=j1=0;
+  const one=(st,dx,dy)=>{const im=stampImgs[st.id];if(!im||!im.complete||!im.width)return;const hh=stampH(st),w2=st.w*V.s/2,h2=hh*V.s/2;ctx.save();ctx.translate(sX(st.x+st.w/2+dx),sY(st.y+hh/2+dy));if(st.rot)ctx.rotate(st.rot*Math.PI/180);ctx.drawImage(im,-w2,-h2,w2*2,h2*2);ctx.restore();};
+  const w=cv.width/dpr,h=cv.height/dpr,vx0=-V.ox/V.s,vy0=-V.oy/V.s,vx1=(w-V.ox)/V.s,vy1=(h-V.oy)/V.s;
+  if(S.mode==='piece'){for(const st of list){const hh=stampH(st);if(st.x+st.w<vx0||st.x>vx1||st.y+hh<vy0||st.y>vy1)continue;one(st,0,0)}return;}
+  const W=S.W,H=S.H;let i0=Math.floor(vx0/W)-1,i1=Math.ceil(vx1/W)+1,j0=Math.floor(vy0/H)-1,j1=Math.ceil(vy1/H)+1;if(S.mode==='border')j0=j1=0;
   if((i1-i0)>40){i0=-20;i1=20}if((j1-j0)>40){j0=-20;j1=20}
-  for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){const[dx,dy]=latOff(i,j);for(const st of list)one(st,dx,dy);}}
+  for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){const[dx,dy]=latOff(i,j);for(const st of list){const hh=stampH(st),bx=st.x+dx,by=st.y+dy;if(bx+st.w<vx0||bx>vx1||by+hh<vy0||by>vy1)continue;one(st,dx,dy)}}}
 function drawStampSel(){const st=selStamp&&getStamp(selStamp);if(!st)return;const h=stampH(st),cx=st.x+st.w/2,cy=st.y+h/2,a=(st.rot||0)*Math.PI/180,c=Math.cos(a),s=Math.sin(a),w2=st.w/2,h2=h/2;
   const T=(lx,ly)=>({x:sX(cx+lx*c-ly*s),y:sY(cy+lx*s+ly*c)});const c0=T(-w2,-h2),c1=T(w2,-h2),c2=T(w2,h2),c3=T(-w2,h2);
   ctx.strokeStyle='#2f8cff';ctx.lineWidth=1.3;ctx.setLineDash([4,3]);ctx.beginPath();ctx.moveTo(c0.x,c0.y);ctx.lineTo(c1.x,c1.y);ctx.lineTo(c2.x,c2.y);ctx.lineTo(c3.x,c3.y);ctx.closePath();ctx.stroke();ctx.setLineDash([]);
@@ -2510,8 +2514,13 @@ function exportSelAsset(){const d=grabSelection();if(!d){toast(L('先选中要�
   try{for(const q of tmp){updateAuto(q);prims.push(...geom(q).prims)}for(const f of(d.fills||[])){const q=clone(f);q.id='asf_'+Math.random().toString(36).slice(2);prims.push(...fillGeom(q).prims)}}catch(e){}
   S.paths=old;sceneVer++;
   if(!prims.length){toast(L('这个图形还没有可渲染的内容（先转化成做法）','Nothing to render yet (convert to a treatment first)'));return}
-  const w=d.w,h=d.h,px=S.exp.px||2048,pxW=Math.max(1,Math.round(px*w/Math.max(w,h))),pxH=Math.max(1,Math.round(px*h/Math.max(w,h)));
-  try{const rr=renderRegion(0,0,w,h,pxW,pxH,2,['c'],{prims});const nm=cleanName((targets()[0]||{}).name||S.name||'asset')||'asset';
+  /* 导出范围按真实图元（含做法伸出结构线的部分），不被钢笔线的节点框裁掉 */
+  let bx1=Infinity,by1=Infinity,bx2=-Infinity,by2=-Infinity;
+  for(const q of prims){const r=q.r||0;if(q.x0-r<bx1)bx1=q.x0-r;if(q.x1-r<bx1)bx1=q.x1-r;if(q.y0-r<by1)by1=q.y0-r;if(q.y1-r<by1)by1=q.y1-r;if(q.x0+r>bx2)bx2=q.x0+r;if(q.x1+r>bx2)bx2=q.x1+r;if(q.y0+r>by2)by2=q.y0+r;if(q.y1+r>by2)by2=q.y1+r;}
+  if(!isFinite(bx1)){toast(L('导出失败：没有可渲染内容','Nothing to render'));return}
+  const mg=0.4;bx1-=mg;by1-=mg;bx2+=mg;by2+=mg;
+  const w=bx2-bx1,h=by2-by1,px=S.exp.px||2048,pxW=Math.max(1,Math.round(px*w/Math.max(w,h))),pxH=Math.max(1,Math.round(px*h/Math.max(w,h)));
+  try{const rr=renderRegion(bx1,by1,w,h,pxW,pxH,2,['c'],{prims});const nm=cleanName((targets()[0]||{}).name||S.name||'asset')||'asset';
     pngBlob(rr.c,w,h).then(bl=>{saveAssetBlob(bl,`${nm}_${fmt(w)}x${fmt(h)}mm`)});}
   catch(err){toast(L('导出失败：','Export failed: ')+err.message)}}
 function libThumb(data){const prims=[];const tmp=[];
