@@ -1214,7 +1214,7 @@ function fillDomain(f,R,Y){const W=S.W,H=S.H,M=R.M,inside0=regionInside(R);
       const T=q?{x:q.tx*ca+q.ty*sa,y:-q.tx*sa+q.ty*ca}:{x:-(dir?dir.y:0),y:dir?dir.x:1};return{x:lx,y:ly,T}},
     dist:(a,b)=>{let best=Infinity;for(const[dx,dy]of copies)best=Math.min(best,Math.hypot(a.x-b.x-dx,a.y-b.y-dy));return best}}}
 function clipToRegion(pts,closed,inReg){const res=[];if(!pts||pts.length<2)return res;const P=closed?pts.concat([pts[0]]):pts;
-  const cross=(a,b)=>{let lo=0,hi=1;for(let it=0;it<20;it++){const m=(lo+hi)/2,x=a[0]+(b[0]-a[0])*m,y=a[1]+(b[1]-a[1])*m;if(inReg(x,y))lo=m;else hi=m;}const z0=a[2]!=null?a[2]:1,z1=b[2]!=null?b[2]:z0;return[a[0]+(b[0]-a[0])*lo,a[1]+(b[1]-a[1])*lo,z0+(z1-z0)*lo];};
+  const cross=(a,b)=>{let lo=0,hi=1;for(let it=0;it<10;it++){const m=(lo+hi)/2,x=a[0]+(b[0]-a[0])*m,y=a[1]+(b[1]-a[1])*m;if(inReg(x,y))lo=m;else hi=m;}const z0=a[2]!=null?a[2]:1,z1=b[2]!=null?b[2]:z0;return[a[0]+(b[0]-a[0])*lo,a[1]+(b[1]-a[1])*lo,z0+(z1-z0)*lo];};
   let cur=[],prevIn=inReg(P[0][0],P[0][1]);if(prevIn)cur.push(P[0]);
   for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i],bi=inReg(b[0],b[1]);
     if(prevIn&&bi)cur.push(b);
@@ -1406,6 +1406,7 @@ function mkCanvas(w,h){const c=document.createElement('canvas');c.width=w;c.heig
 function readFB(f,x,y,w,h){const gl=G.gl;gl.bindFramebuffer(gl.FRAMEBUFFER,f);const buf=new Uint8Array(w*h*4);gl.readPixels(x,y,w,h,gl.RGBA,gl.UNSIGNED_BYTE,buf);
   const c=mkCanvas(w,h),cx=c.getContext('2d'),id=cx.createImageData(w,h),row=w*4;for(let j=0;j<h;j++)id.data.set(buf.subarray((h-1-j)*row,(h-j)*row),j*row);cx.putImageData(id,0,0);return c}
 function downscale(c,w,h){if(c.width===w&&c.height===h)return c;const o=mkCanvas(w,h),x=o.getContext('2d');x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(c,0,0,w,h);return o}
+function editingPathIds(){const s=new Set();if(typeof drawing!=='undefined'&&drawing)s.add(drawing);const d=(typeof drag!=='undefined')?drag:null;if(!d)return s;if(d.orig)for(const o of d.orig)s.add(o.id);if(d.pid)s.add(d.pid);if(d.link)for(const l of d.link)s.add(l.pid);if(d.weld)for(const w of d.weld)s.add(w.pid);return s;}
 /* 渲染任意矩形区域（mm）：返回颜色（带阴影、透明底）、法线、高度三张图 */
 function renderRegion(rx,ry,rw,rh,pw,ph,ssWant,want=['c','n','h'],parts={}){const gl=glInit();const sx=pw/rw,sy=ph/rh,mpx=Math.ceil(1.6*Math.max(sx,sy));
   let ss=ssWant||1;while(ss>1&&((pw+2*mpx)*ss>G.max||(ph+2*mpx)*ss>G.max||pw*ph*ss*ss>4200*4200))ss--;
@@ -1414,8 +1415,8 @@ function renderRegion(rx,ry,rw,rh,pw,ph,ssWant,want=['c','n','h'],parts={}){cons
   /* 收集实例 */
   const vis=S.paths.filter(p=>p.visible),lists=[];let n=0;
   const hasMask=0;if(parts.prims){lists.push([parts.prims,0,0]);n+=parts.prims.length}
-  else{for(const p of vis){const g=geom(p);if(!g.prims.length)continue;for(const[dx,dy]of offsetsFor(g.bbox,vx,vy,vw,vh)){lists.push([g.prims,dx,dy]);n+=g.prims.length}}
-    for(const f of S.fills){if(f.visible===false)continue;const g=fillGeom(f);if(!g.prims.length)continue;const o=fillOff.get(f.id)||[0,0],bb={x1:g.bbox.x1+o[0],y1:g.bbox.y1+o[1],x2:g.bbox.x2+o[0],y2:g.bbox.y2+o[1]};for(const[dx,dy]of offsetsFor(bb,vx,vy,vw,vh)){lists.push([g.prims,dx+o[0],dy+o[1]]);n+=g.prims.length}}}
+  else{const _edit=interacting?editingPathIds():null;for(const p of vis){const g=(_edit&&!_edit.has(p.id)&&geoCache.get(p.id))?geoCache.get(p.id):geom(p);if(!g.prims.length)continue;for(const[dx,dy]of offsetsFor(g.bbox,vx,vy,vw,vh)){lists.push([g.prims,dx,dy]);n+=g.prims.length}}
+    for(const f of S.fills){if(f.visible===false)continue;const g=(interacting&&fillCache.get(f.id))?fillCache.get(f.id):fillGeom(f);if(!g.prims.length)continue;const o=fillOff.get(f.id)||[0,0],bb={x1:g.bbox.x1+o[0],y1:g.bbox.y1+o[1],x2:g.bbox.x2+o[0],y2:g.bbox.y2+o[1]};for(const[dx,dy]of offsetsFor(bb,vx,vy,vw,vh)){lists.push([g.prims,dx+o[0],dy+o[1]]);n+=g.prims.length}}}
   const A=new Float32Array(Math.max(1,n)*15);let k=0;
   for(const[pr,dx,dy]of lists)for(const q of pr){const c=rgbF(q.c);A[k++]=q.x0+dx;A[k++]=q.y0+dy;A[k++]=q.x1+dx;A[k++]=q.y1+dy;A[k++]=q.r;A[k++]=q.z;A[k++]=q.lift;A[k++]=q.f;A[k++]=c[0];A[k++]=c[1];A[k++]=c[2];A[k++]=q.sh;A[k++]=q.sd;A[k++]=q.t0??0;A[k++]=q.t1??1}
   glTargets(W,H);gl.viewport(0,0,W,H);
