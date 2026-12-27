@@ -1613,7 +1613,7 @@ const EDIT='';
 const HINTS={
   select:'选择 Selection · 点选图形（空白拖框多选，Shift 加减选）· 拖动移动，拖框上的点缩放、上方圆点旋转 · Alt 拖 = 复制 · 右键 = 菜单（导出资产 / 存素材库 / 复制 / 删除）',
   direct:'直接选择 Direct · 单独选组合里的线或某个点 · 拖点移动 · 双击点切直线/曲线 · 空白拖框多选 · 右键 = 菜单（切点 / 删点）',
-  pen:'钢笔 Pen · 画：空白处单击落直线点、按住拖出曲线点，回起点闭合，Enter/Esc 结束 · 续画：Alt+点线迹上的点 · 改：单击点=选中拖动，双击=切直/曲线，Shift=多选点，删点用右键 · 右键 = 菜单',
+  pen:'钢笔 Pen · 画：空白单击落直线点、按住拖曲线点，回起点闭合 · 续画：Alt+点线迹上的点 · 线上加点：先点线选中再点线上（拖出曲线点） · 改：单击点=选中拖动，双击=切直/曲线，Shift=多选 · 右键=断开/重连/删点',
   curv:'弯度钢笔 Curvature · 依次单击落点，曲线自动穿过每个点，回到起点闭合，Enter/Esc 结束 · 右键 = 菜单',
   ellipse:'椭圆 Ellipse · 拖拽画椭圆，Shift 正圆，Alt 从中心',
   fill:'填充 Fill · 点结构线围出的空白区域填充（用右边选的填法）· 点已填区域选中它，Alt 点删除 · 拖区域里的橙点移动填充',
@@ -1645,8 +1645,9 @@ cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const pt
     const ha=hitAnchor(pt,drawing?editable():[...editable(),...S.paths.filter(q=>q.visible&&!sel.has(q.id))]);
     if(ha){sel=new Set([ha.p.id]);selNode={pid:ha.p.id,idx:ha.i};selNodes=new Set([selNode.pid+'|'+selNode.idx]);
       drag={type:'anchor',pid:ha.p.id,idx:ha.i,last:pt,snap,link:coincidentNodes(ha.p.id,ha.i)};interacting=true;syncPanel();schedule();return}
-    /* 不在画时点线身=选中该线编辑（不再自动在线上加点） */
+    /* 不在画时点线身：先选中该线；已选中再点 = 在线上加点（单击直线点、按住拖出曲线点） */
     if(!drawing&&!e.shiftKey){const hl=hitLine(pt);if(hl&&!sel.has(hl.id)){sel=new Set([hl.id]);selNode=null;selNodes.clear();hoverLine=null;syncPanel();schedule();return}}
+    if(!drawing&&!e.shiftKey){const hs=hitSeg(pt,targets().filter(q=>q.visible));if(hs){hist();const idx=splitAt(hs.p,hs.i,hs.t);sel=new Set([hs.p.id]);selNode={pid:hs.p.id,idx};selNodes=new Set([nodeKey(hs.p.id,idx)]);drag={type:'newpt',pid:hs.p.id,idx,last:pt};interacting=true;invalidate();syncPanel();return}}
     /* 新点：空白处落点。只在画或 Shift 时吸附 */
     const sn=(drawing||e.shiftKey)?snapTarget(pt,drawing):null,q=sn||pt;
     hist();if(!p){p=newPath([],false);drawing=p.id;sel=new Set([p.id])}
@@ -1670,7 +1671,8 @@ cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const pt
     if(p){const ids=groupIds(p);if(e.shiftKey){const on=sel.has(p.id);ids.forEach(i=>on?sel.delete(i):sel.add(i))}else if(!sel.has(p.id))sel=new Set(ids);
       if(e.altKey&&sel.size){hist();duplicate(0,true)}startMove(pt,snap,e.altKey)}
     else{if(!e.shiftKey)sel.clear();drag={type:'marquee',start:pt,end:pt,base:new Set(sel),grp:true}}selNode=null;syncPanel();schedule()}});
-function coincidentNodes(pid,idx){const b=getPath(pid);if(!b)return[];const n=b.nodes[idx],eps=.06,out=[];for(const q of S.paths){if(!q.visible)continue;for(let i=0;i<q.nodes.length;i++){if(q.id===pid&&i===idx)continue;const m=q.nodes[i];if(Math.abs(m.x-n.x)<eps&&Math.abs(m.y-n.y)<eps)out.push({pid:q.id,idx:i})}}return out}
+function coincidentNodes(pid,idx){const b=getPath(pid);if(!b)return[];const n=b.nodes[idx];if(n.dc)return[];const eps=.12,out=[];for(const q of S.paths){if(!q.visible)continue;for(let i=0;i<q.nodes.length;i++){if(q.id===pid&&i===idx)continue;const m=q.nodes[i];if(m.dc)continue;if(Math.abs(m.x-n.x)<eps&&Math.abs(m.y-n.y)<eps)out.push({pid:q.id,idx:i})}}return out}
+function weldSnap(ids){const moving=new Set(ids),mp=[];for(const id of ids){const p=getPath(id);if(p)for(const n of p.nodes)if(!n.dc)mp.push(n)}const res=[],eps=.12;for(const q of S.paths){if(moving.has(q.id)||!q.visible)continue;for(let i=0;i<q.nodes.length;i++){const m=q.nodes[i];if(m.dc)continue;let hit=false;for(const a of mp){if(Math.abs(m.x-a.x)<eps&&Math.abs(m.y-a.y)<eps){hit=true;break}}if(hit)res.push({pid:q.id,idx:i,node:clone(m)})}}return res}
 function groupIds(p){return p.g?S.paths.filter(q=>q.g===p.g).map(q=>q.id):[p.id]}
 function applyMarquee(){const d=drag,x1=Math.min(d.start.x,d.end.x),x2=Math.max(d.start.x,d.end.x),y1=Math.min(d.start.y,d.end.y),y2=Math.max(d.start.y,d.end.y);
   const ns=new Set(d.base);for(const p of S.paths){if(!p.visible)continue;let hit=false;
@@ -1678,7 +1680,7 @@ function applyMarquee(){const d=drag,x1=Math.min(d.start.x,d.end.x),x2=Math.max(
     if(hit)(d.grp?groupIds(p):[p.id]).forEach(i=>ns.add(i))}sel=ns}
 let lastDupFills=null;
 const fillSnap=list=>list.map(f=>({id:f.id,seed:{...f.seed}}));
-function startMove(pt,snap,pushed){drag={type:'move',start:pt,snap,pushed,orig:targets().map(q=>({id:q.id,nodes:clone(q.nodes),cx:q.sym.cx,cy:q.sym.cy})),fills:fillSnap(pushed&&lastDupFills?lastDupFills:fillsFollowing(sel))};lastDupFills=null;interacting=true}
+function startMove(pt,snap,pushed){drag={type:'move',start:pt,snap,pushed,orig:targets().map(q=>({id:q.id,nodes:clone(q.nodes),cx:q.sym.cx,cy:q.sym.cy})),fills:fillSnap(pushed&&lastDupFills?lastDupFills:fillsFollowing(sel)),weld:weldSnap(sel)};lastDupFills=null;interacting=true}
 cv.addEventListener('pointermove',e=>{const pt=toMM(e);mouse=pt;$('#stPos').textContent=`x ${pt.x.toFixed(2)}  y ${pt.y.toFixed(2)} mm`;
   if(!drag&&tool==='select'&&!spaceDown){const hx=hitXf(e);cv.style.cursor=hx?(hx.kind==='rot'?'alias':XF_CUR[''+hx.h.i+hx.h.j]):'default'}
   if(!drag&&tool==='stitch'){const h=hitStitch(pt);if(JSON.stringify(h)!==JSON.stringify(hoverSt)){hoverSt=h;schedule()}return}
@@ -1703,6 +1705,7 @@ cv.addEventListener('pointermove',e=>{const pt=toMM(e);mouse=pt;$('#stPos').text
     for(const o of drag.orig){const q=getPath(o.id);if(!q)continue;q.nodes=clone(o.nodes);q.nodes.forEach(n=>{[n.x,n.y]=F(n.x,n.y);[n.ix,n.iy]=F(n.ix,n.iy);[n.ox,n.oy]=F(n.ox,n.oy)});[q.sym.cx,q.sym.cy]=F(o.cx,o.cy)}
     for(const o of drag.fills){const f=getFill(o.id);if(!f)continue;const[x,y]=F(o.seed.x,o.seed.y);f.seed={x:+x.toFixed(3),y:+y.toFixed(3)}}}
   else if(drag.type==='move'){const dx=pt.x-drag.start.x,dy=pt.y-drag.start.y;for(const o of drag.orig){const q=getPath(o.id);if(!q)continue;q.nodes=clone(o.nodes);q.nodes.forEach(n=>moveNode(n,dx,dy));q.sym.cx=+(o.cx+dx).toFixed(3);q.sym.cy=+(o.cy+dy).toFixed(3)}
+    if(drag.weld)for(const w of drag.weld){const q=getPath(w.pid);if(!q||!q.nodes[w.idx])continue;const nn=clone(w.node);moveNode(nn,dx,dy);const lv=q.nodes[w.idx];lv.x=nn.x;lv.y=nn.y;lv.ix=nn.ix;lv.iy=nn.iy;lv.ox=nn.ox;lv.oy=nn.oy}
     for(const o of drag.fills){const f=getFill(o.id);if(!f)continue;f.seed={x:+(o.seed.x+dx).toFixed(3),y:+(o.seed.y+dy).toFixed(3)};fillOff.set(f.id,[dx,dy])}}
   else if(drag.type==='seed'){const f=getFill(drag.fid);if(f)f.seed={x:+pt.x.toFixed(3),y:+pt.y.toFixed(3)}}
   else if(drag.type==='ref'){S.ref.x=drag.ox+pt.x-drag.start.x;S.ref.y=drag.oy+pt.y-drag.start.y;schedule();return}
@@ -1734,6 +1737,8 @@ cv.addEventListener('contextmenu',e=>{e.preventDefault();const pen=(tool==='pen'
   else if(pen&&selNodes.size){items=[
     [L('曲线点 Curve point','Curve point'),()=>applyNodeType('curve')],
     [L('直线点 Straight point','Straight point'),()=>applyNodeType('corner')],
+    [L('断开此处连接 Disconnect','Disconnect'),()=>{hist();for(const k of selNodes){const sp=k.lastIndexOf('|'),p=getPath(k.slice(0,sp)),i=+k.slice(sp+1);if(p&&p.nodes[i])p.nodes[i].dc=1}invalidate()}],
+    [L('重新连接 Reconnect','Reconnect'),()=>{hist();for(const k of selNodes){const sp=k.lastIndexOf('|'),p=getPath(k.slice(0,sp)),i=+k.slice(sp+1);if(p&&p.nodes[i])delete p.nodes[i].dc}invalidate()}],
     [L('删除这些点 Delete points','Delete points'),()=>deleteSelNodes()]];}
   else if(sel.size){items=[
     [L('导出为资产 (PNG) Export as asset','Export as asset (PNG)'),()=>exportSelAsset()],
