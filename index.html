@@ -820,7 +820,7 @@ const geoCache=new Map();
 function geom(p,depth=0){return withSS(p.ss,()=>geomRaw(p,depth))}
 function geomRaw(p,depth=0){const R=p.row,base=R&&R.kind==='row'&&R.base?getPath(R.base):null;
   const bg=base&&base!==p&&depth<64?geom(base,depth+1):null;
-  const sc=scene(),key=JSON.stringify([p,S.gauge])+'|'+sc.key+'|'+(bg?bg.key:'');let g=geoCache.get(p.id);if(g&&g.key===key)return g;
+  const sc=scene(),key=JSON.stringify([{...p,color:0,sheen:0},S.gauge])+'|'+sc.key+'|'+(bg?bg.key:'');let g=geoCache.get(p.id);if(g&&g.key===key)return g;
   const prims=[],copies=[],Y=yarnOf(p),r=Y.r,gg={r},mats=symMats(p.sym);
   mats.forEach((m,mi)=>{const cp={tops:[],anch:[],ctr:[],ring:null,w:0};copies.push(cp);if(!R||R.lt==='none'||p.nodes.length<2)return;
     const nodes=xfNodes(m,p.nodes),pts=flattenNodes(nodes,p.closed,.25);if(pts.length<2)return;const line0=mkLine(pts,p.closed),L=line0.len;if(L<1e-6)return;
@@ -1222,7 +1222,7 @@ function clipToRegion(pts,closed,inReg){const res=[];if(!pts||pts.length<2)retur
     else if(!prevIn&&bi){cur=[cross(b,a),b];}
     prevIn=bi;}
   if(cur.length>1)res.push({pts:cur,closed:false});return res;}
-function fillGeom(f){const sc=scene(),key=JSON.stringify([f,S.gauge])+'|'+sc.key;let g=fillCache.get(f.id);if(g&&g.key===key)return g;
+function fillGeom(f){const sc=scene(),key=JSON.stringify([{...f,color:0,sheen:0},S.gauge])+'|'+sc.key;let g=fillCache.get(f.id);if(g&&g.key===key)return g;
   if(g&&interacting&&drag)return g;/* 拖动时先用旧的，松手再算 */
   const prims=[],Y=yarnOf(f),R=regionOf(f);let bars=[],capped=0;
   if(R.n&&EMB_FILL.has(f.type))withSS(f.ss,()=>embFill(f,embEnvRegion(R),Y,prims));
@@ -1868,9 +1868,9 @@ function fillDown(pt,e){for(let i=S.fills.length-1;i>=0;i--){const q=S.fills[i];
 function fillsFollowing(ids){const out=[];if(!ids.size)return out;
   for(const f of S.fills){const R=regionOf(f);if(!R.n||R.open)continue;const{gx,gy,res,walls}=R.M,m=R.mask,edge=[];
     for(let y=0;y<gy;y++)for(let x=0;x<gx;x++){const i=x+y*gx;if(m[i]&&((x>0&&walls[i-1])||(x<gx-1&&walls[i+1])||(y>0&&walls[i-gx])||(y<gy-1&&walls[i+gx])))edge.push(i)}
-    const st=Math.max(1,Math.floor(edge.length/240)),seen=new Set();let ok=edge.length>0;
-    for(let k=0;k<edge.length&&ok;k+=st){const i=edge[k],q=nearestStruct({x:(i%gx+.5)*res,y:(Math.floor(i/gx)+.5)*res},res*3+.8);if(q){if(!ids.has(q.L.p.id))ok=false;else seen.add(q.L.p.id)}}
-    if(ok&&seen.size)out.push(f)}return out}
+    const st=Math.max(1,Math.floor(edge.length/240)),seen=new Set();let tot=0,match=0;
+    for(let k=0;k<edge.length;k+=st){const i=edge[k],q=nearestStruct({x:(i%gx+.5)*res,y:(Math.floor(i/gx)+.5)*res},res*3+.8);if(q){tot++;if(ids.has(q.L.p.id)){match++;seen.add(q.L.p.id)}}}
+    if(tot&&match/tot>=.5&&seen.size)out.push(f)}return out}
 const fillOff=new Map();/* 拖动时填充先整体平移显示，松手再重新计算 */
 /* 区域的半透明标记（结构线视图和填充工具下显示） */
 function fillMaskCanvas(f){const R=regionOf(f);if(!R.n)return null;if(f._mc&&f._mck===f._rk)return f._mc;const{gx,gy}=R.M,c=mkCanvas(gx,gy),x=c.getContext('2d'),id=x.createImageData(gx,gy),d=id.data;
@@ -1943,7 +1943,9 @@ $('#layers').addEventListener('click',e=>{const fe=e.target.closest('[data-feye]
   const row=e.target.closest('.lay');if(!row)return;finishDrawing(true);const id=row.dataset.id;if(e.shiftKey){sel.has(id)?sel.delete(id):sel.add(id)}else sel=new Set([id]);selNode=null;syncPanel();schedule()});
 $('#layers').addEventListener('dblclick',e=>{const nm=e.target.closest('[data-nm]');if(!nm)return;const p=getPath(nm.dataset.nm);const v=prompt('路径名称 Path name',p.name);if(v){hist();p.name=v;renderLayers()}});
 
-function setStyle(k,v){histThrottle();S.style[k]=v;for(const p of targets())p[k]=v;invalidate();syncPanel()}
+function recolorGeom(p){const g=geoCache.get(p.id);if(!g)return;const Y=yarnOf(p),sh=Y.met?1+Y.sh:Y.sh;for(const q of g.prims){q.c=Y.col;q.sh=sh}}
+function recolorFill(f){const g=fillCache.get(f.id);if(!g)return;const Y=yarnOf(f),sh=Y.met?1+Y.sh:Y.sh;for(const q of g.prims){q.c=Y.col;q.sh=sh}}
+function setStyle(k,v){histThrottle();S.style[k]=v;for(const p of targets())p[k]=v;if(k==='color'||k==='sheen'){for(const p of targets())recolorGeom(p);schedule();syncPanel();return}invalidate();syncPanel()}
 function setSym(o){histThrottle();Object.assign(S.sym,o);for(const p of targets())Object.assign(p.sym,o);invalidate();syncPanel()}
 const num=(el,f)=>el.addEventListener('change',()=>{const v=parseFloat(el.value);if(isFinite(v))f(v)});
 $('#stColor').addEventListener('input',e=>setStyle('color',e.target.value));
@@ -1979,7 +1981,7 @@ $('#btnRound').onclick=()=>{hist();finishDrawing(true);const t=curSt==='ch'||cur
 $('#btnStIns').onclick=stInsert;$('#btnStDel').onclick=stDelete;
 $('#btnAnL').onclick=()=>stAnchor(-1);$('#btnAnR').onclick=()=>stAnchor(1);$('#btnAnAuto').onclick=()=>stAnchor(0);
 /* 填充 */
-const setFill=(k,v,typeOnly)=>{const list=selFillList();if(!list.length)return;histThrottle();for(const f of list){if(typeOnly&&!(FILL_OPTS[f.type]||[]).some(o=>o[0]===k))continue;f[k]=v}invalidate();syncPanel()};
+const setFill=(k,v,typeOnly)=>{const list=selFillList();if(!list.length)return;histThrottle();for(const f of list){if(typeOnly&&!(FILL_OPTS[f.type]||[]).some(o=>o[0]===k))continue;f[k]=v}if(k==='color'||k==='sheen'){for(const f of list)recolorFill(f);schedule();syncPanel();return}invalidate();syncPanel()};
 $('#fillPal').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;curFill=b.dataset.k;if(selFills.size){if(curFill==='motif'&&!S.motif){toast('先选中几条线，在「区域填充」里点「用选中的线做一个单元」');return}hist();for(const f of selFillList()){for(const o of FILL_OPTS[f.type]||[])delete f[o[0]];f.type=curFill;if(curFill==='motif')f.motif=clone(S.motif)}invalidate()}else if(tool!=='fill')setTool('fill');syncPanel()});
 $('#fillPal').addEventListener('mouseover',e=>{const b=e.target.closest('[data-k]');if(b)$('#fillTip').innerHTML=`<b>${FT[b.dataset.k].zh} ${FT[b.dataset.k].en}</b>：${FT[b.dataset.k].tip}`});
 $('#fillPal').addEventListener('mouseleave',()=>syncPanel());
