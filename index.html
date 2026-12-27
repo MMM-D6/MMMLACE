@@ -169,6 +169,7 @@ body.en .pal button small{font-size:11px;color:var(--tx);font-weight:600;white-s
     <div class="subh">选中线 Selected line（先选中再调）</div>
     <div class="row"><span class="l">线材 Yarn</span><select id="stYarn"></select><input type="color" id="stColor" title="线色 Colour"></div>
     <div class="row"><span class="l">粗细 Thickness ×</span><input type="number" id="stThick" min="0.05" max="4" step="0.05" title="相对全局线粗，放大缩小这条线"><span class="l" style="width:auto">针大小 Stitch ×</span><input type="number" id="stSS" min="0.05" max="4" step="0.05" title="相对全局钩针，放大缩小这条线的针（线粗不变）"></div>
+    <div class="row r-loopgap"><span class="l">环间距 Loop spacing ×</span><input type="number" id="stLoopGap" min="0.4" max="5" step="0.1" title="水滴环边：相邻小环的间距倍数（只改间距，不改环大小）"></div>
     <div class="row"><span class="l">光泽 Sheen</span><input type="range" id="stSheen" min="0" max="1" step="0.05"></div>
     <div class="row"><span class="l">粗细变化 Width vary</span><input type="range" id="stVary" min="0" max="1" step="0.05" title="让这条线沿着走向有自然的粗细起伏，开放端渐细"></div>
     <div class="row"><span class="l">加一圈的花样 Round</span><select id="roundLt"></select></div>
@@ -218,6 +219,7 @@ body.en .pal button small{font-size:11px;color:var(--tx);font-weight:600;white-s
     <div class="note">把 PNG（例如用右键「导出为资产」存下的图案）摆到画布上当现成蕾丝单元，再用钢笔在它们之间画线、转成钩针搭桥做细节。拖动移动，拖右下角蓝点缩放。</div>
     <div id="stampGrid" class="libgrid"></div>
     <div class="row r-stamp"><span class="l">宽度 Width mm</span><input type="number" id="stampW" min="1" step="1"><button id="stampDel">删除 Delete</button></div>
+    <div class="row r-stamp"><span class="l">旋转 Rotate °</span><input type="number" id="stampRot" step="5"><button id="stampRot0">归零 Reset</button></div>
     <input type="file" id="stampIn" accept="image/png,image/*" multiple hidden>
   </div></details>
 
@@ -450,6 +452,7 @@ const LINE_TYPES=[
   ['shell2','扇形边 Shells','双层扇','Two-row shell','两层扇子错开叠起来'],
   ['vst','扇形边 Shells','V 字边','V-stitch','长针、锁针、长针钩进同一针，排成一个个 V'],
   ['cluster','扇形边 Shells','倒扇','Cluster','五针长针从五个位置收到一起，像倒过来的扇子'],
+  ['loopfringe','扇形边 Shells','水滴环边','Loop fringe','沿线挂一排水滴形小环，花边下摆的垂环'],
   ['twist','梭结 Bobbin','绞线对','Twisted pair','两根线互相绞着走，梭结蕾丝的基本线'],
   ['plait','梭结 Bobbin','四股编辫','Plait','四根线编成的辫子'],
   ['cordonnet','针绣 Needle','包芯扣眼绣','Cordonnet','粗芯线外面密密包一层扣眼针，针绣蕾丝的轮廓'],
@@ -562,7 +565,7 @@ function canon(x,y){const W=S.W,H=S.H;if(S.mode==='piece')return[x,y];if(S.mode=
   if(S.repeat==='brick'){const j=Math.floor(y/H);x-=mod(j,2)?W/2:0;return[mod(x,W),mod(y,H)]}
   return[mod(x,W),mod(y,H)]}
 function bboxOf(pts){let x1=Infinity,y1=Infinity,x2=-Infinity,y2=-Infinity;for(const q of pts){if(q.x<x1)x1=q.x;if(q.y<y1)y1=q.y;if(q.x>x2)x2=q.x;if(q.y>y2)y2=q.y}return{x1,y1,x2,y2}}
-function scene(){if(sceneC&&sceneC.v===sceneVer)return sceneC;const lines=[],info=[];
+function scene(){if(sceneC&&sceneC.v===sceneVer)return sceneC;resolveStampAttach();const lines=[],info=[];
   for(const p of S.paths){if(!p.visible||p.nodes.length<2)continue;const f=flat(p);let pbb=null;
     symMats(p.sym).forEach((m,ci)=>{const pts=f.map(q=>{const[x,y]=xf(m,q.x,q.y);return{x,y}});const bb=bboxOf(pts);lines.push({p,ci,pts,closed:p.closed,bb,sim:!!(p.row&&p.row.lt!=='none')});pbb=pbb?{x1:Math.min(pbb.x1,bb.x1),y1:Math.min(pbb.y1,bb.y1),x2:Math.max(pbb.x2,bb.x2),y2:Math.max(pbb.y2,bb.y2)}:{x1:bb.x1,y1:bb.y1,x2:bb.x2,y2:bb.y2}});
     let h=2166136261>>>0;const nd=p.nodes;for(let i=0;i<nd.length;i++){const n=nd[i];h=Math.imul(h^((n.x*1000)|0),16777619)>>>0;h=Math.imul(h^((n.y*1000)|0),16777619)>>>0;h=Math.imul(h^((n.ix*1000)|0),16777619)>>>0;h=Math.imul(h^((n.iy*1000)|0),16777619)>>>0;h=Math.imul(h^((n.ox*1000)|0),16777619)>>>0;h=Math.imul(h^((n.oy*1000)|0),16777619)>>>0}
@@ -659,6 +662,11 @@ function laceCurves(lt,ln,Y,rng){const r=Y.r,L=ln.line.len,cl=ln.closed,out=[];
     for(let i=0;i<n;i++){const s0=i*L/n,s1=(i+1)*L/n;if(turnAt((s0+s1)/2,Math.max(span*.4,r*1.6))>.5)continue;const pts=[];for(let k=0;k<=16;k++){const u=k/16,q=ln.line.at(s0+(s1-s0)*u),[nx,ny]=unitN(q),hh=hgt*Math.sin(Math.PI*u);pts.push({x:q.x+nx*sg*hh,y:q.y+ny*sg*hh})}
       const line=mkLine(pts,false),m=Math.max(3,Math.round(line.len/chainLen()));for(let k=0;k<m;k++)out.push(loopAlong({line,closed:false},(k+.5)*line.len/m,.62*line.len/m,1.15*r,2*r,.2*r,1.2*r));
       if(i>0||cl){const q=ln.line.at(s0),[nx,ny]=unitN(q),h=stH('sc');out.push(...stitchCurves('sc',{x:q.x,y:q.y,tx:q.tx,ty:q.ty},{x:q.x+nx*sg*h,y:q.y+ny*sg*h,tx:q.tx,ty:q.ty,nx:nx*sg,ny:ny*sg},stitchW()*.7,{r}))}}}
+  else if(lt==='loopfringe'){const sg=ln.sg;open(path(s=>W(s,0,r*1.15),r*.5));
+    const lb=Math.max(r*3.4,stitchW()*1.6),gap=Math.max(.4,ln.gap||1),pitch=lb*1.4*gap,n=Math.max(1,Math.floor(L/pitch)),D=lb*.95,bw=lb*.33,nw=lb*.11;
+    for(let i=0;i<n;i++){const s=(i+.5)*L/n;if(turnAt(s,Math.max(pitch*.4,r*1.6))>.5)continue;
+      const P=[W(s-nw,sg*r*.5,1.4*r),W(s-bw,sg*D*.5,1.5*r),W(s-bw*.6,sg*D*.95,1.55*r),W(s,sg*D,1.6*r),W(s+bw*.6,sg*D*.95,1.55*r),W(s+bw,sg*D*.5,1.5*r),W(s+nw,sg*r*.5,1.4*r)];
+      out.push({pts:catmull(P,4),closed:true})}}
   return out}
 
 /* ---- 扇形边预设：t 针型，k 每扇针数，gp 扇距（针宽的倍数），sp 张开角度，ch 扇面透空，pic 顶上狗牙，inv 倒扇，alt 交替的小扇，rows 层数，arch 外圈锁针拱 ---- */
@@ -835,7 +843,7 @@ function geomRaw(p,depth=0){const R=p.row,base=R&&R.kind==='row'&&R.base?getPath
     let sgn=R.flip?-1:1;if(p.closed){const c=centroid(pts),q=line0.at(0);if((q.x-c.x)*q.nx+(q.y-c.y)*q.ny<0)sgn=-sgn}
     if(R.kind==='ring'){let cx=0,cy=0;for(const q of pts){cx+=q.x;cy+=q.y}cx/=pts.length;cy/=pts.length;let rr=0;for(const q of pts)rr+=Math.hypot(q.x-cx,q.y-cy);rr/=pts.length;cp.ring={cx,cy,r:rr};
       for(let k=0;k<2;k++){const P=[];for(let s=0;s<L;s+=.25){const q=line0.at(s),dx=q.x-cx,dy=q.y-cy,l=Math.hypot(dx,dy)||1,o=(k-.5)*r*.9;P.push([q.x+dx/l*o,q.y+dy/l*o,r*(1.25+k*.5)+.25*r*Math.sin(s/Math.max(rr,.1)*3+k*2)])}curves.push({pts:P,closed:true})}}
-    else if(R.kind==='lace'){if(EMB_STROKE.has(R.lt))embStroke(R.lt,nodes,pts,p.closed,Y,prims,rng,embPrm(Y));else{const line=mkLine(spts,p.closed,Math.min(L*.1,r*4));curves.push(...laceCurves(R.lt,{line,closed:p.closed,sg:sgn},Y,rng))}}
+    else if(R.kind==='lace'){if(EMB_STROKE.has(R.lt))embStroke(R.lt,nodes,pts,p.closed,Y,prims,rng,embPrm(Y));else{const line=mkLine(spts,p.closed,Math.min(L*.1,r*4));curves.push(...laceCurves(R.lt,{line,closed:p.closed,sg:sgn,gap:R.gap},Y,rng))}}
     else{const unit=R.kind==='chain'?unitLen(R.lt):stitchW(),n=R.auto?Math.max(1,Math.round(L/unit)):R.st.length;if(!n)return;
       const line=mkLine(spts,p.closed,Math.min(L/n*.6,L*.2)),ln={line,closed:p.closed};
       const types=R.auto?autoTypes(R.lt,n):R.st.map(q=>q.t),pos=stPositions(snodes,spts,p.closed,line,n),w=L/n;cp.w=w;
@@ -1513,6 +1521,7 @@ function draw(){const w=cv.width/dpr,h=cv.height/dpr;ctx.setTransform(dpr,0,0,dp
   for(const p of S.paths){if(!showAnchors||tool==='stitch')break;if(!(sel.has(p.id)||p.id===drawing)||!p.visible)continue;
     p.nodes.forEach((n,i)=>{const ax=sX(n.x),ay=sY(n.y);
       const on=(selNode&&selNode.pid===p.id&&selNode.idx===i)||selNodes.has(p.id+'|'+i);ctx.fillStyle=on?'#5fb4ff':'#fff';ctx.strokeStyle='#2f7fd0';ctx.lineWidth=1.2;
+      if(n.j){ctx.save();ctx.translate(ax,ay);ctx.rotate(Math.PI/4);ctx.fillStyle=on?'#ffcf6b':'#fff';ctx.strokeStyle='#d98a2b';ctx.lineWidth=1.3;ctx.fillRect(-3.3,-3.3,6.6,6.6);ctx.strokeRect(-3.3,-3.3,6.6,6.6);ctx.restore();return}
       if(n.t==='corner'){ctx.fillRect(ax-3.5,ay-3.5,7,7);ctx.strokeRect(ax-3.5,ay-3.5,7,7)}else{if(n.t==='auto'&&!on)ctx.fillStyle='#bfe0ff';ctx.beginPath();ctx.arc(ax,ay,4,0,6.283);ctx.fill();ctx.stroke()}})}
   /* 手柄：选中的点和它两边的点（钢笔、直接选择下显示，弯度钢笔的曲线点没有手柄） */
   for(const h of visHandles()){const n=h.p.nodes[h.i],hx=h.side==='i'?n.ix:n.ox,hy=h.side==='i'?n.iy:n.oy;ctx.strokeStyle='rgba(47,127,208,.9)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(sX(n.x),sY(n.y));ctx.lineTo(sX(hx),sY(hy));ctx.stroke();
@@ -1581,7 +1590,9 @@ const hitTol=p=>Math.max(7/V.s,p.row&&p.row.lt!=='none'&&opt.view!=='struct'?Mat
 function hitLine(pt){for(let i=S.paths.length-1;i>=0;i--){const p=S.paths[i];if(!p.visible||p.nodes.length<2)continue;if(nearestSeg(p,pt).d<hitTol(p))return p}return null}
 function snapTarget(pt,excludeId){const tol=8/V.s;let best=null,bd=tol;
   for(const p of S.paths){if(!p.visible||p.id===excludeId)continue;for(const n of p.nodes){const d=Math.hypot(pt.x-n.x,pt.y-n.y);if(d<bd){bd=d;best={x:n.x,y:n.y,kind:'anchor'}}}}
-  if(best)return best;bd=tol;
+  if(best)return best;
+  {const se=nearestStampEdge(pt,tol);if(se)return{x:se.x,y:se.y,kind:'stamp',st:{id:se.st.id,fx:se.fx,fy:se.fy}};}
+  bd=tol;
   for(const p of S.paths){if(!p.visible||p.id===excludeId||p.nodes.length<2)continue;const b=nearestSeg(p,pt);if(b.d<bd){const a=p.nodes[b.i],c=p.nodes[(b.i+1)%p.nodes.length];
     let lo=Math.max(0,b.t-1/60),hi=Math.min(1,b.t+1/60),P=t=>({x:cub(a.x,a.ox,c.ix,c.x,t),y:cub(a.y,a.oy,c.iy,c.y,t)});
     for(let k=0;k<20;k++){const m1=lo+(hi-lo)/3,m2=hi-(hi-lo)/3,q1=P(m1),q2=P(m2);if(Math.hypot(q1.x-pt.x,q1.y-pt.y)<Math.hypot(q2.x-pt.x,q2.y-pt.y))hi=m2;else lo=m1}
@@ -1644,14 +1655,15 @@ cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const pt
     if(e.shiftKey&&!drawing){const hm=hitAnchor(pt,S.paths.filter(q=>q.visible));if(hm){const k=nodeKey(hm.p.id,hm.i);if(selNodes.has(k))selNodes.delete(k);else{selNodes.add(k);sel.add(hm.p.id)}selNode={pid:hm.p.id,idx:hm.i};syncPanel();schedule()}return}
     /* Alt = 接线：目标可以是某个点，也可以是线身上任意位置（在那里自动加一个点）。
        不在画时：从该处起/续一条线；正在画时：把当前线的末端接到该处并结束。 */
-    if(e.altKey){const hb=hitAnchor(pt,S.paths.filter(q=>q.visible));let tx,ty,tEndP=null,tEndI=-1,didHist=false;
+    if(e.altKey){const hb=hitAnchor(pt,S.paths.filter(q=>q.visible));let tx,ty,tEndP=null,tEndI=-1,stBind=null;
       if(hb){tx=hb.p.nodes[hb.i].x;ty=hb.p.nodes[hb.i].y;tEndP=hb.p;tEndI=hb.i;}
-      else{const hs=hitSeg(pt,S.paths.filter(q=>q.visible));if(hs){hist();didHist=true;const idx=splitAt(hs.p,hs.i,hs.t);tx=hs.p.nodes[idx].x;ty=hs.p.nodes[idx].y;}}
+      else{const se=nearestStampEdge(pt,10/V.s);if(se){tx=se.x;ty=se.y;stBind={id:se.st.id,fx:se.fx,fy:se.fy};}
+        else{const hs=hitSeg(pt,S.paths.filter(q=>q.visible));if(hs){const nd=hs.p.nodes,a=nd[hs.i],b=nd[(hs.i+1)%nd.length];tx=cub(a.x,a.ox,b.ix,b.x,hs.t);ty=cub(a.y,a.oy,b.iy,b.y,hs.t);}}}
       if(tx!=null){hoverAnc=null;
-        if(drawing){const p2=getPath(drawing);if(p2&&(tEndP!==p2)){if(!didHist)hist();p2.nodes.push({x:tx,y:ty,ix:tx,iy:ty,ox:tx,oy:ty,t:'corner'})}finishDrawing();invalidate();syncPanel();return}
-        if(!didHist)hist();const end=tEndP&&!tEndP.closed&&tEndP.nodes.length>1&&(tEndI===0||tEndI===tEndP.nodes.length-1);
+        if(drawing){const p2=getPath(drawing);if(p2&&(tEndP!==p2)){hist();p2.nodes.push({x:tx,y:ty,ix:tx,iy:ty,ox:tx,oy:ty,t:'corner',j:1,st:stBind||undefined})}finishDrawing();invalidate();syncPanel();return}
+        hist();const end=tEndP&&!tEndP.closed&&tEndP.nodes.length>1&&(tEndI===0||tEndI===tEndP.nodes.length-1);
         if(end){if(tEndI===0)reversePath(tEndP);drawing=tEndP.id;sel=new Set([tEndP.id]);selNode={pid:tEndP.id,idx:tEndP.nodes.length-1}}
-        else{const np=newPath([{x:tx,y:ty,ix:tx,iy:ty,ox:tx,oy:ty,t:curv?'auto':'corner'}],false);drawing=np.id;sel=new Set([np.id]);selNode={pid:np.id,idx:0}}
+        else{const np=newPath([{x:tx,y:ty,ix:tx,iy:ty,ox:tx,oy:ty,t:curv?'auto':'corner',j:1,st:stBind||undefined}],false);drawing=np.id;sel=new Set([np.id]);selNode={pid:np.id,idx:0}}
         invalidate();syncPanel();return}
       if(!drawing)return}
     /* 单击点=选中并拖动（续画请按 Alt） */
@@ -1664,7 +1676,7 @@ cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const pt
     /* 新点：空白处落点。只在画或 Shift 时吸附 */
     const sn=(drawing||e.shiftKey)?snapTarget(pt,drawing):null,q=sn||pt;
     hist();if(!p){p=newPath([],false);drawing=p.id;sel=new Set([p.id])}
-    p.nodes.push({x:q.x,y:q.y,ix:q.x,iy:q.y,ox:q.x,oy:q.y,t:curv?'auto':'corner'});selNode={pid:p.id,idx:p.nodes.length-1};
+    const _nn={x:q.x,y:q.y,ix:q.x,iy:q.y,ox:q.x,oy:q.y,t:curv?'auto':'corner'};if(sn&&sn.st){_nn.st=sn.st;_nn.j=1}p.nodes.push(_nn);selNode={pid:p.id,idx:p.nodes.length-1};
     drag=curv?{type:'anchor',pid:p.id,idx:p.nodes.length-1,last:q}:{type:'newpt',pid:p.id,idx:p.nodes.length-1};
     interacting=true;invalidate();syncPanel();return}
   if(tool==='ellipse'){hist();const p=newPath(ellipseNodes(pt.x,pt.y,.01,.01),true);sel=new Set([p.id]);drag={type:'ellipse',pid:p.id,start:pt};interacting=true;syncPanel();return}
@@ -1675,7 +1687,9 @@ cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const pt
     const p=hitPath(pt);if(p){sel=new Set([p.id]);selNode=null;startMove(pt,snap,false)}else{if(!e.shiftKey)sel.clear();selNode=null;drag={type:'marquee',start:pt,end:pt,base:new Set(sel),grp:false}}syncPanel();schedule();return}
   if(tool==='select'){const hx=hitXf(e);
     if(!hx){const sst=selStamp&&getStamp(selStamp);
-      if(sst){const sh=stampH(sst);if(Math.abs(pt.x-(sst.x+sst.w))<10/V.s&&Math.abs(pt.y-(sst.y+sh))<10/V.s){hist();drag={type:'stampscale',id:selStamp};interacting=true;return}}
+      if(sst){const sh=stampH(sst),scx=sst.x+sst.w/2,scy=sst.y+sh/2,sa=(sst.rot||0)*Math.PI/180,sc=Math.cos(sa),ss=Math.sin(sa),loc=(lx,ly)=>({x:scx+lx*sc-ly*ss,y:scy+lx*ss+ly*sc}),rh=loc(0,-sh/2-14/V.s),scl=loc(sst.w/2,sh/2);
+        if(Math.hypot(pt.x-rh.x,pt.y-rh.y)<10/V.s){hist();drag={type:'stamprot',id:selStamp,cx:scx,cy:scy,a0:Math.atan2(pt.y-scy,pt.x-scx),r0:sst.rot||0};interacting=true;return}
+        if(Math.hypot(pt.x-scl.x,pt.y-scl.y)<11/V.s){hist();drag={type:'stampscale',id:selStamp};interacting=true;return}}
       const hsm=hitStamp(pt);if(hsm&&!hitPath(pt)){hist();selStamp=hsm.id;sel.clear();selNode=null;drag={type:'stamp',id:hsm.id,ox:hsm.x,oy:hsm.y,sx:pt.x,sy:pt.y};interacting=true;syncPanel();schedule();return}
       selStamp=null;}
     if(hx){const b=hx.H.b,c=hx.kind==='rot'?selBBoxCenter():{x:(b.x1+b.x2)/2,y:(b.y1+b.y2)/2};
@@ -1700,8 +1714,9 @@ cv.addEventListener('pointermove',e=>{const pt=toMM(e);mouse=pt;$('#stPos').text
   if(!drag){if(tool==='pen'||tool==='curv'){hoverSnap=(drawing||e.shiftKey)?snapTarget(pt,drawing):null;hoverAnc=(!drawing&&!e.shiftKey)?hitAnchor(pt,S.paths.filter(q=>q.visible&&!sel.has(q.id))):null;hoverLine=(!drawing&&!e.shiftKey&&!hoverAnc)?hitLine(pt):null;if(hoverLine&&sel.has(hoverLine.id))hoverLine=null;schedule()}else if(hoverSnap||hoverLine||hoverAnc){hoverSnap=hoverLine=hoverAnc=null;schedule()}return}
   if(drag.type==='pan'){V.ox=drag.ox+e.clientX-drag.sx;V.oy=drag.oy+e.clientY-drag.sy;schedule();return}
   if(drag.type==='marquee'){drag.end=pt;applyMarquee();renderLayers();schedule();return}
-  if(drag.type==='stamp'){const st=getStamp(drag.id);if(st){st.x=drag.ox+(pt.x-drag.sx);st.y=drag.oy+(pt.y-drag.sy)}schedule();return}
-  if(drag.type==='stampscale'){const st=getStamp(drag.id);if(st)st.w=Math.max(3,pt.x-st.x);schedule();return}
+  if(drag.type==='stamp'){const st=getStamp(drag.id);if(st){st.x=drag.ox+(pt.x-drag.sx);st.y=drag.oy+(pt.y-drag.sy);if(stampHasBind(st.id))invalidate();}schedule();return}
+  if(drag.type==='stampscale'){const st=getStamp(drag.id);if(st){const oh=stampH(st),cx=st.x+st.w/2,cy=st.y+oh/2,a=-(st.rot||0)*Math.PI/180,c=Math.cos(a),si=Math.sin(a),lx=(pt.x-cx)*c-(pt.y-cy)*si;st.w=Math.max(3,Math.abs(lx)*2);const nh=stampH(st);st.x=cx-st.w/2;st.y=cy-nh/2;if(stampHasBind(st.id))invalidate();}schedule();return}
+  if(drag.type==='stamprot'){const st=getStamp(drag.id);if(st){let deg=drag.r0+(Math.atan2(pt.y-drag.cy,pt.x-drag.cx)-drag.a0)*180/Math.PI;if(e.shiftKey)deg=Math.round(deg/15)*15;st.rot=((deg%360)+360)%360;if(stampHasBind(st.id))invalidate();}schedule();return}
   if(drag.snap&&!drag.pushed){pushSnap(drag.snap);drag.pushed=true}
   const p=getPath(drag.pid);
   if(drag.type==='anchor'){const _dx=pt.x-drag.last.x,_dy=pt.y-drag.last.y;moveNode(p.nodes[drag.idx],_dx,_dy);if(drag.link)for(const l of drag.link){const lp=getPath(l.pid);if(lp&&lp.nodes[l.idx])moveNode(lp.nodes[l.idx],_dx,_dy)}drag.last=pt}
@@ -1727,6 +1742,7 @@ cv.addEventListener('pointermove',e=>{const pt=toMM(e);mouse=pt;$('#stPos').text
     let cx,cy;if(e.altKey){cx=x0;cy=y0}else{rx/=2;ry/=2;cx=x0+Math.sign(pt.x-x0||1)*rx;cy=y0+Math.sign(pt.y-y0||1)*ry}p.nodes=ellipseNodes(cx,cy,Math.max(rx,.01),Math.max(ry,.01))}
   invalidate()});
 cv.addEventListener('pointerup',e=>{if(!drag)return;const d=drag;drag=null;fillOff.clear();lineOff.clear();
+  if(d.type&&d.type.indexOf('stamp')===0)autosave();
   if(d.type==='ellipse'){const p=getPath(d.pid);const pt=toMM(e);if(Math.hypot(pt.x-d.start.x,pt.y-d.start.y)<.3)p.nodes=ellipseNodes(d.start.x,d.start.y,2,2)}
   updateCursor();invalidate();syncPanel()});
 cv.addEventListener('dblclick',e=>{const pt=toMM(e);
@@ -1913,7 +1929,7 @@ function syncPanel(){
   {const pl=$('#pieceList');if(pl){pl.className='pcgrid';pl.innerHTML=(S.pieces||[]).map((p,i)=>({p,i})).filter(o=>!o.p.hidden).map(({p,i})=>`<div class="pcit ${i===S.pieceActive&&S.mode==='piece'?'on':''}" data-pc="${i}" title="${p.name} · ${fmt(p.w)}×${fmt(p.h)} mm${p.hasMirror?' （含镜像片）':''}"><img src="${p.thumb||(p.thumb=pieceThumb(p))}" alt="">${p.hasMirror?'<b class="mir">镜像</b>':''}</div>`).join('')||'<div class="note" style="grid-column:1/-1;padding:4px">导入 DXF 后，版片会在这里以缩略图排列，点一片进去画。</div>';}
    const mi=$('#pieceMirror');if(mi)mi.checked=!!S.exp.mirror;show('.r-piece',S.mode==='piece');const pe=$('#pieceEnter');if(pe)pe.style.display=(S.pieces&&S.pieces.length&&S.mode!=='piece')?'':'none';const pmode=S.mode==='piece';$$('[data-mode]').forEach(b=>b.classList.toggle('on',pmode?false:b.dataset.mode===S.mode));
   {const sg=$('#stampGrid');if(sg)sg.innerHTML=(S.stamps||[]).map(st=>`<div class="libit ${st.id===selStamp?'sel':''}" data-stamp="${st.id}" title="${fmt(st.w)} mm"><img src="${st.src}" alt=""><button class="libx" data-stampx="${st.id}" title="删除">×</button></div>`).join('')||'<div class="note" style="grid-column:1/-1;padding:4px">还没有素材。点上面导入 PNG。</div>';}
-  {const st=getStamp(selStamp),sw=$('#stampW');if(sw&&st)sw.value=+(+st.w).toFixed(1);show('.r-stamp',!!st)}
+  {const st=getStamp(selStamp),sw=$('#stampW');if(sw&&st)sw.value=+(+st.w).toFixed(1);const sr=$('#stampRot');if(sr&&st)sr.value=+(+(st.rot||0)).toFixed(0);show('.r-stamp',!!st)}
   
   {const ct=S.mode==='piece'?'piece':(canvasTab||'repeat');show('.r-repeat',ct==='repeat');show('.r-pieceblk',ct==='piece');$$('[data-cmode]').forEach(b=>b.classList.toggle('on',b.dataset.cmode===ct));};if(typeof i18nApply==='function')i18nApply()}
   const t=targets(),src=t[0]||S.style;
@@ -1926,6 +1942,7 @@ function syncPanel(){
   pal('#linePal',LT_THUMB,curLT);pal('#stitchPal',ST_THUMB,curSt);
   $('#lineTip').innerHTML=t.length===1?rowInfoHTML(t[0]):t.length?`选中 ${t.length} 条线，点上面的做法把它们一起转化。`:`当前做法：<b>${LT[curLine].zh} ${LT[curLine].en}</b>。选中结构线再点做法来转化；也可以点「全部转化」。`;
   const p1=t.length===1&&t[0].row&&(t[0].row.kind==='chain'||t[0].row.kind==='row')?t[0]:null;show('.r-rowops',!!p1);
+  {const lf=t.length&&t.every(p=>p.row&&p.row.lt==='loopfringe')?t[0]:null;show('.r-loopgap',!!lf);if(lf)$('#stLoopGap').value=+(+(lf.row.gap||1)).toFixed(2);}
   if(p1){const st=rowStats(p1);$('#rowN').value=st?st.n:''}
   if(selSt&&!getPath(selSt.pid))selSt=null;show('.r-st',!!selSt);$('#stitchTip').innerHTML=stitchTipHTML();
   /* 填充 */
@@ -1960,6 +1977,7 @@ $('#stSheen').addEventListener('input',e=>setStyle('sheen',+e.target.value));
 $('#stVary').addEventListener('input',e=>setStyle('vary',+e.target.value));
 $('#stYarn').addEventListener('change',e=>{hist();const y=e.target.value,sh=YARNS[y][4];S.style.yarn=y;S.style.sheen=sh;for(const p of targets()){p.yarn=y;p.sheen=sh}invalidate();syncPanel()});
 num($('#stThick'),v=>setStyle('thick',Math.max(.05,Math.min(4,v))));
+num($('#stLoopGap'),v=>{const ts=targets().filter(p=>p.row&&p.row.lt==='loopfringe');if(!ts.length)return;hist();const g=Math.max(.4,Math.min(5,v));for(const p of ts)p.row.gap=g;invalidate();autosave()});
 num($('#stSS'),v=>setStyle('ss',Math.max(.05,Math.min(4,v))));
 /* 线的做法：选中结构线就转化；没选中就设定「全部转化」用的做法 */
 function setGauge(k,v){hist();S.gauge[k]=v;invalidate();buildThumbsSoon();syncPanel()}
@@ -2057,13 +2075,32 @@ async function importStampFiles(files){for(const f of files){const buf=await f.a
   addStamp(dataURL,readPhysW(buf,wpx))}
   toast(L(`导入 ${files.length} 个素材`,`Imported ${files.length} stamp(s)`))}
 function delStamp(id){hist();S.stamps=S.stamps.filter(s=>s.id!==id);delete stampImgs[id];if(selStamp===id)selStamp=null;schedule();syncPanel();autosave()}
-function hitStamp(pt){for(let i=S.stamps.length-1;i>=0;i--){const st=S.stamps[i],h=stampH(st);if(pt.x>=st.x&&pt.x<=st.x+st.w&&pt.y>=st.y&&pt.y<=st.y+h)return st}return null}
-function drawStamps(){for(const st of(S.stamps||[])){const im=stampImgs[st.id];if(!im||!im.complete||!im.width)continue;ctx.globalAlpha=1;ctx.drawImage(im,sX(st.x),sY(st.y),st.w*V.s,stampH(st)*V.s)}}
-function drawStampSel(){const st=selStamp&&getStamp(selStamp);if(!st)return;const h=stampH(st);ctx.strokeStyle='#2f8cff';ctx.lineWidth=1.3;ctx.setLineDash([4,3]);ctx.strokeRect(sX(st.x),sY(st.y),st.w*V.s,h*V.s);ctx.setLineDash([]);ctx.fillStyle='#2f8cff';ctx.fillRect(sX(st.x+st.w)-4,sY(st.y+h)-4,8,8)}
+function hitStamp(pt){for(let i=S.stamps.length-1;i>=0;i--){const st=S.stamps[i],h=stampH(st),cx=st.x+st.w/2,cy=st.y+h/2;let dx=pt.x-cx,dy=pt.y-cy;if(st.rot){const a=-st.rot*Math.PI/180,c=Math.cos(a),si=Math.sin(a),rx=dx*c-dy*si,ry=dx*si+dy*c;dx=rx;dy=ry;}if(Math.abs(dx)<=st.w/2&&Math.abs(dy)<=h/2)return st}return null}
+function drawStamps(){for(const st of(S.stamps||[])){const im=stampImgs[st.id];if(!im||!im.complete||!im.width)continue;const h=stampH(st),w2=st.w*V.s/2,h2=h*V.s/2;ctx.globalAlpha=1;ctx.save();ctx.translate(sX(st.x+st.w/2),sY(st.y+h/2));if(st.rot)ctx.rotate(st.rot*Math.PI/180);ctx.drawImage(im,-w2,-h2,w2*2,h2*2);ctx.restore();}}
+function drawStampSel(){const st=selStamp&&getStamp(selStamp);if(!st)return;const h=stampH(st),cx=st.x+st.w/2,cy=st.y+h/2,a=(st.rot||0)*Math.PI/180,c=Math.cos(a),s=Math.sin(a),w2=st.w/2,h2=h/2;
+  const T=(lx,ly)=>({x:sX(cx+lx*c-ly*s),y:sY(cy+lx*s+ly*c)});const c0=T(-w2,-h2),c1=T(w2,-h2),c2=T(w2,h2),c3=T(-w2,h2);
+  ctx.strokeStyle='#2f8cff';ctx.lineWidth=1.3;ctx.setLineDash([4,3]);ctx.beginPath();ctx.moveTo(c0.x,c0.y);ctx.lineTo(c1.x,c1.y);ctx.lineTo(c2.x,c2.y);ctx.lineTo(c3.x,c3.y);ctx.closePath();ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle='#2f8cff';ctx.fillRect(c2.x-4,c2.y-4,8,8);
+  const tm=T(0,-h2),rh=T(0,-h2-14/V.s);ctx.strokeStyle='#2f8cff';ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(tm.x,tm.y);ctx.lineTo(rh.x,rh.y);ctx.stroke();ctx.beginPath();ctx.arc(rh.x,rh.y,5,0,6.283);ctx.fillStyle='#fff';ctx.fill();ctx.strokeStyle='#2f8cff';ctx.stroke();}
+/* ---- 素材边缘：按 alpha 轮廓取点，供钢笔线吸附/绑定（随素材移动、旋转、缩放一起走） ---- */
+const _stampEdgeCache=new Map();
+function stampEdges(st){const im=stampImgs[st.id];if(!im||!im.complete||!im.width)return null;const key=st.id+':'+im.width+'x'+im.height;const c0=_stampEdgeCache.get(st.id);if(c0&&c0.k===key)return c0.e;
+  const mx=56,sc=mx/Math.max(im.width,im.height),w=Math.max(1,Math.round(im.width*sc)),h=Math.max(1,Math.round(im.height*sc));
+  const cc=mkCanvas(w,h),x=cc.getContext('2d');x.clearRect(0,0,w,h);x.drawImage(im,0,0,w,h);let d;try{d=x.getImageData(0,0,w,h).data}catch(e){return null}
+  const A=(px,py)=>(px<0||py<0||px>=w||py>=h)?0:d[(py*w+px)*4+3];
+  const raw=[];for(let py=0;py<h;py++)for(let px=0;px<w;px++){if(A(px,py)>100&&(A(px-1,py)<=100||A(px+1,py)<=100||A(px,py-1)<=100||A(px,py+1)<=100))raw.push([px,py])}
+  let edges;if(!raw.length){edges=[];const steps=16;for(let i=0;i<steps;i++){const t=i/steps;edges.push([t*w,0],[w,t*h],[(1-t)*w,h],[0,(1-t)*h])}}
+  else if(raw.length>90){edges=[];const stp=raw.length/90;for(let i=0;i<raw.length;i+=stp)edges.push(raw[i|0])}else edges=raw;
+  const norm=edges.map(([px,py])=>({fx:px/w-0.5,fy:py/h-0.5}));_stampEdgeCache.set(st.id,{k:key,e:norm});return norm}
+function stampEdgeWorld(st){const e=stampEdges(st);if(!e)return null;const h=stampH(st),cx=st.x+st.w/2,cy=st.y+h/2,a=(st.rot||0)*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+  return e.map(p=>{const ux=p.fx*st.w,uy=p.fy*h;return{x:cx+ux*c-uy*s,y:cy+ux*s+uy*c,fx:p.fx,fy:p.fy}})}
+function nearestStampEdge(pt,maxD){let best=null;for(const st of(S.stamps||[])){const ew=stampEdgeWorld(st);if(!ew)continue;for(const q of ew){const dx=q.x-pt.x,dy=q.y-pt.y,d=dx*dx+dy*dy;if((!best||d<best.d2)&&d<maxD*maxD)best={st,x:q.x,y:q.y,fx:q.fx,fy:q.fy,d2:d}}}return best}
+function stampHasBind(id){for(const p of S.paths)for(const n of p.nodes)if(n.st&&n.st.id===id)return true;return false}
+function resolveStampAttach(){if(!S.stamps||!S.stamps.length)return;for(const p of S.paths){if(!p.nodes)continue;for(const n of p.nodes){if(!n.st)continue;const st=getStamp(n.st.id);if(!st){continue}const im=stampImgs[st.id];if(!im||!im.complete)continue;const h=stampH(st),cx=st.x+st.w/2,cy=st.y+h/2,a=(st.rot||0)*Math.PI/180,c=Math.cos(a),s=Math.sin(a),ux=n.st.fx*st.w,uy=n.st.fy*h,X=cx+ux*c-uy*s,Y=cy+ux*s+uy*c,dx=X-n.x,dy=Y-n.y;if(dx||dy)moveNode(n,dx,dy)}}}
 /* 导出时把素材合成到蕾丝下面（素材在底，钩针搭桥在上） */
 function composeStamps(laceCanvas,rx,ry,rw,rh,stampsList){const list=stampsList||S.stamps;if(!list||!list.length)return laceCanvas;
   const w=laceCanvas.width,h=laceCanvas.height,sx=w/rw,sy=h/rh,out=mkCanvas(w,h),x=out.getContext('2d');x.imageSmoothingQuality='high';
-  for(const st of list){const im=stampImgs[st.id];if(!im||!im.complete||!im.width)continue;x.drawImage(im,(st.x-rx)*sx,(st.y-ry)*sy,st.w*sx,stampH(st)*sy)}
+  for(const st of list){const im=stampImgs[st.id];if(!im||!im.complete||!im.width)continue;const sh=stampH(st);x.save();x.translate((st.x+st.w/2-rx)*sx,(st.y+sh/2-ry)*sy);if(st.rot)x.rotate(st.rot*Math.PI/180);x.drawImage(im,-st.w*sx/2,-sh*sy/2,st.w*sx,sh*sy);x.restore();}
   x.drawImage(laceCanvas,0,0);return out}
 $('#symType').addEventListener('change',e=>setSym({type:e.target.value}));
 num($('#symN'),v=>setSym({n:Math.max(2,Math.min(24,Math.round(v)))}));num($('#symCX'),v=>setSym({cx:v}));num($('#symCY'),v=>setSym({cy:v}));
@@ -2122,6 +2159,8 @@ $('#stampIn').addEventListener('change',e=>{if(e.target.files.length)importStamp
 $('#stampGrid').addEventListener('click',e=>{const x=e.target.closest('[data-stampx]');if(x){e.stopPropagation();delStamp(x.dataset.stampx);return}const it=e.target.closest('[data-stamp]');if(it){selStamp=it.dataset.stamp;setTool('select');schedule();syncPanel()}});
 $('#stampDel').onclick=()=>{if(selStamp)delStamp(selStamp)};
 num($('#stampW'),v=>{const st=getStamp(selStamp);if(st){hist();st.w=Math.max(1,v);schedule();autosave()}});
+num($('#stampRot'),v=>{const st=getStamp(selStamp);if(st){hist();st.rot=((v%360)+360)%360;schedule();autosave()}});
+$('#stampRot0').onclick=()=>{const st=getStamp(selStamp);if(st){hist();st.rot=0;schedule();syncPanel();autosave()}};
 $('#repeat').addEventListener('change',e=>{hist();S.repeat=e.target.value;invalidate();syncPanel()});
 $('#preset').addEventListener('change',e=>{if(e.target.value==='custom')return;hist();const[w,h]=e.target.value.split('x').map(Number);setSize(w,h);fit()});
 num($('#uW'),v=>{if(S.mode==='piece')return;hist();setSize(Math.max(5,v),S.H)});num($('#uH'),v=>{if(S.mode==='piece')return;hist();setSize(S.W,Math.max(2,v))});
@@ -2405,6 +2444,9 @@ function grabSelection(){const list=targets().filter(p=>p.visible);if(!list.leng
   return{w:b.x2-b.x1+pad*2,h:b.y2-b.y1+pad*2,paths,fills}}
 /* 给一组 paths+fills 渲染一张缩略图 */
 /* 把选中的图形（线+填充）单独渲染成一张透明 PNG 资产 */
+async function saveAssetBlob(blob,suggested){const base=cleanName(suggested)||'asset';
+  if(window.showSaveFilePicker){try{const h=await window.showSaveFilePicker({id:'lace-asset',suggestedName:base+'.png',types:[{description:'PNG 图片 PNG image',accept:{'image/png':['.png']}}]});const w=await h.createWritable();await w.write(blob);await w.close();toast(L('已导出资产 PNG','Asset PNG exported'));return}catch(e){if(e.name==='AbortError')return;}}
+  const n=prompt(L('文件名 File name（下载到浏览器默认下载夹）','File name'),base);if(n===null)return;download(blob,(cleanName(n)||base)+'.png');toast(L('已导出资产 PNG','Asset PNG exported'));}
 function exportSelAsset(){const d=grabSelection();if(!d){toast(L('先选中要导出的图形','Select a shape first'));return}
   const prims=[],old=S.paths,tmp=d.paths.map(p=>{const q=clone(p);q.id='as_'+Math.random().toString(36).slice(2);return q});
   S.paths=tmp;sceneVer++;
@@ -2413,7 +2455,7 @@ function exportSelAsset(){const d=grabSelection();if(!d){toast(L('先选中要�
   if(!prims.length){toast(L('这个图形还没有可渲染的内容（先转化成做法）','Nothing to render yet (convert to a treatment first)'));return}
   const w=d.w,h=d.h,px=S.exp.px||2048,pxW=Math.max(1,Math.round(px*w/Math.max(w,h))),pxH=Math.max(1,Math.round(px*h/Math.max(w,h)));
   try{const rr=renderRegion(0,0,w,h,pxW,pxH,2,['c'],{prims});const nm=cleanName((targets()[0]||{}).name||S.name||'asset')||'asset';
-    pngBlob(rr.c,w,h).then(bl=>{download(bl,`${nm}_${fmt(w)}x${fmt(h)}mm.png`);toast(L('已导出资产 PNG','Asset PNG exported'))});}
+    pngBlob(rr.c,w,h).then(bl=>{saveAssetBlob(bl,`${nm}_${fmt(w)}x${fmt(h)}mm`)});}
   catch(err){toast(L('导出失败：','Export failed: ')+err.message)}}
 function libThumb(data){const prims=[];const tmp=[];
   for(const p of data.paths){const q=clone(p);q.id='lib_'+Math.random().toString(36).slice(2);tmp.push(q)}
