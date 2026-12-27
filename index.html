@@ -197,6 +197,7 @@ body.en .pal button small{font-size:11px;color:var(--tx);font-weight:600;white-s
     <div class="row"><button id="btnMotif" style="flex:1" title="选中的线（带各自的做法）变成一个小单元，用填充工具铺满区域">用选中的线做一个单元 Make tile from selection</button></div>
     <div class="info" id="fillTip"></div>
     <div class="r-fill">
+      <div class="row" style="flex-wrap:wrap;gap:4px"><span class="l" style="width:100%">网底预设 Net ground</span><div id="netPresets" class="seg" style="flex-wrap:wrap;gap:4px;width:100%"></div></div>
       <div id="fOpts"></div>
       <div class="row"><span class="l">粗细 Thickness ×</span><input type="number" id="fThick" min="0.05" max="4" step="0.05"><span class="l" style="width:auto">针大小 ×</span><input type="number" id="fSS" min="0.05" max="4" step="0.05" title="填充里的针（实心针、扇形网、锁针网眼等）放大缩小"></div>
       <div class="row"><span class="l">线材 Yarn</span><select id="fYarn"></select><input type="color" id="fColor"></div>
@@ -1847,7 +1848,7 @@ function stitchTipHTML(){const p=selSt&&getPath(selSt.pid);
   if(p&&p.row){const[a,b]=stRange();return(a===b?stLabel(p,a):`选中第 ${a+1} 到 ${b+1} 针，共 ${b-a+1} 针`)+'<br>点上面的针法缩略图来换针。Shift+点另一针可以选一段。'}
   return`当前针：<b>${ST[curSt].zh} ${ST[curSt].en}</b>，${ST[curSt].tip}。<br>用「针 Stitch (S)」工具点画布上的一针来单独修改。`}
 /* ============ 填充工具 Fill：点结构线围出来的区域 ============ */
-let curLine='ch',curFill='hex',selFill=null;const selFills=new Set();
+let curLine='ch',curFill='hex',selFill=null,pendingFillOpts=null;const selFills=new Set();
 /* selFill 是面板上显示的那一个，selFills 是所有选中的（Shift 加选） */
 const pickFill=(id,add)=>{if(!add)selFills.clear();if(id==null){selFill=null;return}if(add&&selFills.has(id)&&selFills.size>1){selFills.delete(id);selFill=[...selFills].pop()}else{selFills.add(id);selFill=id}};
 const selFillList=()=>S.fills.filter(f=>selFills.has(f.id));
@@ -1859,6 +1860,7 @@ function fillDown(pt,e){for(let i=S.fills.length-1;i>=0;i--){const q=S.fills[i];
   if(e.shiftKey)return;
   if(curFill==='motif'&&!S.motif){toast('先选中几条线，在「区域填充」里点「用选中的线做一个单元」');return}
   const nf={id:uid(),seed:{x:+pt.x.toFixed(3),y:+pt.y.toFixed(3)},type:curFill,yarn:S.style.yarn||'mercer',color:S.style.color,sheen:YARNS[S.style.yarn||'mercer'][4],thick:1,visible:true};
+  if(pendingFillOpts&&pendingFillOpts.type===curFill)Object.assign(nf,pendingFillOpts.opts);
   if(curFill==='motif')nf.motif=clone(S.motif);const R=regionOf(nf);if(!R.n){toast('点在结构线上了：请点在线围出来的空白里');return}
   hist();S.fills.push(nf);pickFill(null);if(R.open)toast('这个区域没有被结构线围住，会一直填到花边上下边缘');invalidate();syncPanel()}
 /* 被选中的线完全围住的填充：移动、旋转、缩放、复制、删除这些线时，填充跟着一起 */
@@ -1980,6 +1982,21 @@ const setFill=(k,v,typeOnly)=>{const list=selFillList();if(!list.length)return;h
 $('#fillPal').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;curFill=b.dataset.k;if(selFills.size){if(curFill==='motif'&&!S.motif){toast('先选中几条线，在「区域填充」里点「用选中的线做一个单元」');return}hist();for(const f of selFillList()){for(const o of FILL_OPTS[f.type]||[])delete f[o[0]];f.type=curFill;if(curFill==='motif')f.motif=clone(S.motif)}invalidate()}else if(tool!=='fill')setTool('fill');syncPanel()});
 $('#fillPal').addEventListener('mouseover',e=>{const b=e.target.closest('[data-k]');if(b)$('#fillTip').innerHTML=`<b>${FT[b.dataset.k].zh} ${FT[b.dataset.k].en}</b>：${FT[b.dataset.k].tip}`});
 $('#fillPal').addEventListener('mouseleave',()=>syncPanel());
+const NET_PRESETS=[
+ {zh:'六角网',en:'Point/hex ground',type:'hex',opts:{cell:2,angle:0,aspect:100}},
+ {zh:'蜂窝',en:'Honeycomb',type:'hex',opts:{cell:3.2,aspect:116}},
+ {zh:'点纱',en:"Point d'esprit",type:'esprit',opts:{cell:2.6,every:4}},
+ {zh:'方网',en:'Square net',type:'square',opts:{cell:2.4,angle:0}},
+ {zh:'菱网',en:'Diamond net',type:'square',opts:{cell:2.4,angle:45}},
+ {zh:'托尔雄',en:'Torchon',type:'torchon',opts:{cell:2.6}},
+ {zh:'布鲁塞尔',en:'Brussels',type:'brussels',opts:{cell:2}},
+ {zh:'鱼网',en:'Fishnet',type:'fishnet',opts:{}},
+ {zh:'拱网',en:'Arch mesh',type:'arch',opts:{cell:3.2,knot:true}},
+ {zh:'狗牙网',en:'Picot mesh',type:'picotmesh',opts:{cell:4.8,pic:'all'}},
+ {zh:'蛛网',en:'Spider',type:'spider',opts:{spokes:8,rounds:3}},
+];
+function applyNetPreset(np){if(selFills.size){hist();for(const f of selFillList()){for(const o of FILL_OPTS[f.type]||[])delete f[o[0]];f.type=np.type;Object.assign(f,np.opts||{})}invalidate();syncPanel()}else{curFill=np.type;pendingFillOpts={type:np.type,opts:np.opts||{}};if(tool!=='fill')setTool('fill');syncPanel();toast(L('网底已选，用填充工具点区域铺上','Net ground set, click a region with the Fill tool'))}}
+{const np=$('#netPresets');if(np){np.innerHTML=NET_PRESETS.map((p,i)=>`<button data-np="${i}" title="${p.en}">${p.zh}</button>`).join('');np.addEventListener('click',e=>{const b=e.target.closest('[data-np]');if(!b)return;applyNetPreset(NET_PRESETS[+b.dataset.np])});np.addEventListener('mouseover',e=>{const b=e.target.closest('[data-np]');if(b)$('#fillTip').innerHTML=`<b>${NET_PRESETS[+b.dataset.np].zh} ${NET_PRESETS[+b.dataset.np].en}</b>`})}}
 $('#fOpts').addEventListener('change',e=>{const c=e.target.closest('[data-fo]');const f=selFill&&getFill(selFill);if(!c||!f)return;const k=c.dataset.fo,o=(FILL_OPTS[f.type]||[]).find(q=>q[0]===k);if(!o)return;
   let v=o[3]==='chk'?c.checked:o[3]==='num'?parseFloat(c.value):c.value;if(o[3]==='num'){if(!isFinite(v))return;v=Math.max(o[5][0],Math.min(o[5][1],v))}setFill(k,v,true)});
 $('#fOpts').addEventListener('click',e=>{const c=e.target.closest('button[data-fo]');const f=selFill&&getFill(selFill);if(!c||!f)return;setFill(c.dataset.fo,(f[c.dataset.fo]||0)+1,true)});
