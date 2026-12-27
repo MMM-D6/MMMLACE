@@ -358,7 +358,7 @@ function hist(){pushSnap(snapStr())}
 function histThrottle(){if(performance.now()-lastPush>700)hist();else lastPush=performance.now()}
 function undo(){if(!undoS.length)return;finishDrawing(true);redoS.push(snapStr());S=JSON.parse(undoS.pop());afterLoad()}
 function redo(){if(!redoS.length)return;undoS.push(snapStr());S=JSON.parse(redoS.pop());afterLoad()}
-function afterLoad(){restoreStampSrc();pruneCaches();loadStamps();const ids=new Set(S.paths.map(p=>p.id));sel=new Set([...sel].filter(i=>ids.has(i)));selNode=null;drawing=null;syncPanel();invalidate()}
+function afterLoad(){restoreStampSrc();pruneCaches();stampVer++;loadStamps();const ids=new Set(S.paths.map(p=>p.id));sel=new Set([...sel].filter(i=>ids.has(i)));selNode=null;drawing=null;syncPanel();invalidate()}
 
 /* ============ 曲线几何 ============ */
 const cub=(p0,p1,p2,p3,t)=>{const u=1-t;return u*u*u*p0+3*u*u*t*p1+3*u*t*t*p2+t*t*t*p3};
@@ -991,12 +991,15 @@ function startRound(cx,cy,t='sc',n=8){const hk=gaugeOf().hk,R0=hk*.75;
 /* ============ 区域填充：在结构线围出来的区域里织网或钩实心 ============
    区域按单元的周期计算（跨过单元边界也连得上），网格大小自动调成能整除单元，重复时不错位。 */
 const maskC={key:'',walls:null,gx:0,gy:0,res:1};
-function wallMask(){const sc=scene();if(maskC.key===sc.key)return maskC;const W=S.W,H=S.H,res=Math.max(.04,Math.max(W,H)/2000),gx=Math.ceil(W/res),gy=Math.ceil(H/res);
+function wallMask(){const sc=scene();const sv=(typeof stampVer!=='undefined')?stampVer:0,mkey=sc.key+'|sv'+sv;if(maskC.key===mkey)return maskC;const W=S.W,H=S.H,res=Math.max(.04,Math.max(W,H)/2000),gx=Math.ceil(W/res),gy=Math.ceil(H/res);
   const c=mkCanvas(gx,gy),x=c.getContext('2d');x.lineCap='round';x.lineJoin='round';x.strokeStyle='#000';x.setTransform(gx/W,0,0,gy/H,0,0);
   for(const L of sc.lines){x.lineWidth=Math.max(res*2.2,yarnOf(L.p).r*2.6);for(const[dx,dy]of offsetsFor(L.bb,0,0,W,H)){x.beginPath();L.pts.forEach((q,i)=>i?x.lineTo(q.x+dx,q.y+dy):x.moveTo(q.x+dx,q.y+dy));if(L.closed)x.closePath();x.stroke()}}
   if(S.mode==='piece'&&activeLoops()){x.lineWidth=Math.max(res*2.2,.3);for(const loop of activeLoops()){x.beginPath();loop.forEach((q,i)=>i?x.lineTo(q.x,q.y):x.moveTo(q.x,q.y));x.closePath();x.stroke()}}
+  /* PNG 素材的 alpha 轮廓也当作墙，这样素材和手画线之间能围出可填充的区域 */
+  if(S.mode!=='piece')for(const st of(S.stamps||[])){const im=stampImgs[st.id];if(!im||!im.complete||!im.width)continue;const sh=stampH(st),bb={x1:st.x-sh,y1:st.y-sh,x2:st.x+st.w+sh,y2:st.y+sh+sh};
+    for(const[dx,dy]of offsetsFor(bb,0,0,W,H)){x.save();x.translate(st.x+dx+st.w/2,st.y+dy+sh/2);if(st.rot)x.rotate(st.rot*Math.PI/180);x.drawImage(im,-st.w/2,-sh/2,st.w,sh);x.restore();}}
   const d=x.getImageData(0,0,gx,gy).data,walls=new Uint8Array(gx*gy);for(let i=0;i<walls.length;i++)walls[i]=d[i*4+3]>60?1:0;
-  Object.assign(maskC,{key:sc.key,walls,gx,gy,res});return maskC}
+  Object.assign(maskC,{key:mkey,walls,gx,gy,res});return maskC}
 /* 从种子点漫水填充（单元首尾相接，半错位和砖块式按错开的方式接） */
 function regionOf(f){const M=wallMask(),k=M.key+'|'+f.seed.x.toFixed(3)+','+f.seed.y.toFixed(3);if(f._rk===k&&f._reg)return f._reg;
   const{gx,gy,walls,res}=M,reg=new Uint8Array(gx*gy),[sx,sy]=canon(f.seed.x,f.seed.y);let i0=Math.floor(sx/res)+Math.floor(sy/res)*gx;
@@ -1277,7 +1280,7 @@ function clipToRegion(pts,closed,inReg){const res=[];if(!pts||pts.length<2)retur
     else if(!prevIn&&bi){cur=[cross(b,a),b];}
     prevIn=bi;}
   if(cur.length>1)res.push({pts:cur,closed:false});return res;}
-function fillGeom(f){const sc=scene(),key=JSON.stringify([{...f,color:0,sheen:0},S.gauge])+'|'+sc.key;let g=fillCache.get(f.id);if(g&&g.key===key)return g;
+function fillGeom(f){const sc=scene(),key=JSON.stringify([{...f,color:0,sheen:0},S.gauge])+'|'+sc.key+'|sv'+((typeof stampVer!=='undefined')?stampVer:0);let g=fillCache.get(f.id);if(g&&g.key===key)return g;
   if(g&&interacting&&drag)return g;/* 拖动时先用旧的，松手再算 */
   const prims=[],Y=yarnOf(f),R=regionOf(f);let bars=[],capped=0;
   if(R.n&&EMB_FILL.has(f.type))withSS(f.ss,()=>embFill(f,embEnvRegion(R),Y,prims));
@@ -1499,6 +1502,7 @@ function opacityFrom(c){const w=c.width,h=c.height,d=c.getContext('2d').getImage
 /* ============ 视图 ============ */
 const cv=$('#cv'),ctx=cv.getContext('2d');let dpr=1;const V={s:4,ox:0,oy:0};
 let tile=null,tileN=null,tilePPM=0,tileSS=0,dirty=true,raf=0,interacting=false,wheelT=0,saveT=0,glErr=null;
+let stampTile=null,stampTileV=-1,stampTilePPM=0,stampVer=0;
 let vtile=null,vtileN=null,vReg=null,vPPM=0,canvasTab=null;
 let hoverLine=null,hoverSnap=null,hoverAnc=null,tool='pen',sel=new Set(),selNode=null,selNodes=new Set(),drawing=null,drag=null,spaceDown=false,mouse={x:0,y:0},pickCenter=false;
 const opt={view:'both',dim:true,normal:false,bg:'#f3eedf',lang:'zh'};
@@ -1541,7 +1545,7 @@ function draw(){const w=cv.width/dpr,h=cv.height/dpr;ctx.setTransform(dpr,0,0,dp
   const W=S.W,H=S.H,border=S.mode==='border',piece=S.mode==='piece';
   const img=opt.view==='struct'?null:(piece?(opt.normal?vtileN:vtile):(opt.normal?tileN:tile));
   if(!S.ref.top)drawRef();
-  drawStamps();
+  if(img&&!piece)drawStampsTiled();else drawStamps();
   if(img&&piece){if(vReg){ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.globalAlpha=1;ctx.drawImage(img,sX(vReg.rx),sY(vReg.ry),vReg.rw*V.s,vReg.rh*V.s)}}
   else if(img){const x0=-V.ox/V.s,y0=-V.oy/V.s,x1=(w-V.ox)/V.s,y1=(h-V.oy)/V.s;
     let i0=Math.floor(x0/W)-1,i1=Math.ceil(x1/W)+1,j0=Math.floor(y0/H)-1,j1=Math.ceil(y1/H)+1;if(border)j0=j1=0;
@@ -1759,9 +1763,9 @@ cv.addEventListener('pointermove',e=>{const pt=toMM(e);mouse=pt;$('#stPos').text
   if(!drag){if(tool==='pen'||tool==='curv'){hoverSnap=(drawing||e.shiftKey)?snapTarget(pt,drawing):null;hoverAnc=(!drawing&&!e.shiftKey)?hitAnchor(pt,S.paths.filter(q=>q.visible&&!sel.has(q.id))):null;hoverLine=(!drawing&&!e.shiftKey&&!hoverAnc)?hitLine(pt):null;if(hoverLine&&sel.has(hoverLine.id))hoverLine=null;schedule()}else if(hoverSnap||hoverLine||hoverAnc){hoverSnap=hoverLine=hoverAnc=null;schedule()}return}
   if(drag.type==='pan'){V.ox=drag.ox+e.clientX-drag.sx;V.oy=drag.oy+e.clientY-drag.sy;schedule();return}
   if(drag.type==='marquee'){drag.end=pt;applyMarquee();renderLayers();schedule();return}
-  if(drag.type==='stamp'){const st=getStamp(drag.id);if(st){st.x=drag.ox+(pt.x-drag.sx);st.y=drag.oy+(pt.y-drag.sy);if(stampHasBind(st.id))invalidate();}schedule();return}
-  if(drag.type==='stampscale'){const st=getStamp(drag.id);if(st){const oh=stampH(st),cx=st.x+st.w/2,cy=st.y+oh/2,a=-(st.rot||0)*Math.PI/180,c=Math.cos(a),si=Math.sin(a),lx=(pt.x-cx)*c-(pt.y-cy)*si;st.w=Math.max(3,Math.abs(lx)*2);const nh=stampH(st);st.x=cx-st.w/2;st.y=cy-nh/2;if(stampHasBind(st.id))invalidate();}schedule();return}
-  if(drag.type==='stamprot'){const st=getStamp(drag.id);if(st){let deg=drag.r0+(Math.atan2(pt.y-drag.cy,pt.x-drag.cx)-drag.a0)*180/Math.PI;if(e.shiftKey)deg=Math.round(deg/15)*15;st.rot=((deg%360)+360)%360;if(stampHasBind(st.id))invalidate();}schedule();return}
+  if(drag.type==='stamp'){const st=getStamp(drag.id);if(st){st.x=drag.ox+(pt.x-drag.sx);st.y=drag.oy+(pt.y-drag.sy);if(stampHasBind(st.id))invalidate();stampVer++;}schedule();return}
+  if(drag.type==='stampscale'){const st=getStamp(drag.id);if(st){const oh=stampH(st),cx=st.x+st.w/2,cy=st.y+oh/2,a=-(st.rot||0)*Math.PI/180,c=Math.cos(a),si=Math.sin(a),lx=(pt.x-cx)*c-(pt.y-cy)*si;st.w=Math.max(3,Math.abs(lx)*2);const nh=stampH(st);st.x=cx-st.w/2;st.y=cy-nh/2;if(stampHasBind(st.id))invalidate();stampVer++;}schedule();return}
+  if(drag.type==='stamprot'){const st=getStamp(drag.id);if(st){let deg=drag.r0+(Math.atan2(pt.y-drag.cy,pt.x-drag.cx)-drag.a0)*180/Math.PI;if(e.shiftKey)deg=Math.round(deg/15)*15;st.rot=((deg%360)+360)%360;if(stampHasBind(st.id))invalidate();stampVer++;}schedule();return}
   if(drag.snap&&!drag.pushed){pushSnap(drag.snap);drag.pushed=true}
   const p=getPath(drag.pid);
   if(drag.type==='anchor'){const _dx=pt.x-drag.last.x,_dy=pt.y-drag.last.y;moveNode(p.nodes[drag.idx],_dx,_dy);if(drag.link)for(const l of drag.link){const lp=getPath(l.pid);if(lp&&lp.nodes[l.idx])moveNode(lp.nodes[l.idx],_dx,_dy)}drag.last=pt}
@@ -2115,17 +2119,17 @@ function drawRef(){if(!refImg||!S.ref.show)return;const h=S.ref.w*refImg.height/
 let stampImgs={},selStamp=null;
 const getStamp=id=>(S.stamps||[]).find(s=>s.id===id);
 function stampH(st){const im=stampImgs[st.id];return st.w*((im&&im.width)?im.height/im.width:(st.ar?1/st.ar:1))}
-function loadStamps(){stampImgs={};for(const st of(S.stamps||[])){const im=new Image();im.onload=()=>{st.ar=im.width/im.height;schedule()};im.src=st.src;stampImgs[st.id]=im}}
+function loadStamps(){stampImgs={};for(const st of(S.stamps||[])){const im=new Image();im.onload=()=>{st.ar=im.width/im.height;stampVer++;schedule()};im.src=st.src;stampImgs[st.id]=im}stampVer++}
 /* 读 PNG 里写入的物理尺寸 pHYs（我们自己导出的资产带），换算出真实毫米宽 */
 function readPhysW(buf,wpx){try{const u=new Uint8Array(buf);let p=8;while(p+12<=u.length){const len=(u[p]<<24|u[p+1]<<16|u[p+2]<<8|u[p+3])>>>0,t=String.fromCharCode(u[p+4],u[p+5],u[p+6],u[p+7]);if(t==='pHYs'){const ppx=(u[p+8]<<24|u[p+9]<<16|u[p+10]<<8|u[p+11])>>>0,unit=u[p+16];if(unit===1&&ppx>0&&wpx>0)return wpx/ppx*1000}if(t==='IDAT'||t==='IEND')break;p+=12+len}}catch(e){}return 0}
-function addStamp(dataURL,physW){hist();const id=uid(),st={id,src:dataURL,x:0,y:0,w:physW||Math.min(S.W,S.H)/2.2};S.stamps.push(st);
+function addStamp(dataURL,physW){hist();const id=uid(),st={id,src:dataURL,x:0,y:0,w:physW||Math.min(S.W,S.H)/2.2};S.stamps.push(st);stampVer++;
   const im=new Image();im.onload=()=>{st.ar=im.width/im.height;st.x=Math.max(0,S.W/2-st.w/2);st.y=Math.max(0,S.H/2-stampH(st)/2);selStamp=id;schedule();syncPanel();autosave()};im.src=dataURL;stampImgs[id]=im;selStamp=id;syncPanel()}
 async function importStampFiles(files){for(const f of files){const buf=await f.arrayBuffer();
   const dataURL=await new Promise(r=>{const rd=new FileReader();rd.onload=()=>r(rd.result);rd.readAsDataURL(f)});
   const wpx=await new Promise(r=>{const im=new Image();im.onload=()=>r(im.width);im.onerror=()=>r(0);im.src=dataURL});
   addStamp(dataURL,readPhysW(buf,wpx))}
   toast(L(`导入 ${files.length} 个素材`,`Imported ${files.length} stamp(s)`))}
-function delStamp(id){hist();S.stamps=S.stamps.filter(s=>s.id!==id);delete stampImgs[id];if(selStamp===id)selStamp=null;schedule();syncPanel();autosave()}
+function delStamp(id){hist();S.stamps=S.stamps.filter(s=>s.id!==id);delete stampImgs[id];if(selStamp===id)selStamp=null;stampVer++;schedule();syncPanel();autosave()}
 function hitStamp(pt){for(let i=S.stamps.length-1;i>=0;i--){const st=S.stamps[i],h=stampH(st),cx=st.x+st.w/2,cy=st.y+h/2;let dx=pt.x-cx,dy=pt.y-cy;if(st.rot){const a=-st.rot*Math.PI/180,c=Math.cos(a),si=Math.sin(a),rx=dx*c-dy*si,ry=dx*si+dy*c;dx=rx;dy=ry;}if(Math.abs(dx)<=st.w/2&&Math.abs(dy)<=h/2)return st}return null}
 function drawStamps(){const list=S.stamps||[];if(!list.length)return;ctx.globalAlpha=1;
   const one=(st,dx,dy)=>{const im=stampImgs[st.id];if(!im||!im.complete||!im.width)return;const hh=stampH(st),w2=st.w*V.s/2,h2=hh*V.s/2;ctx.save();ctx.translate(sX(st.x+st.w/2+dx),sY(st.y+hh/2+dy));if(st.rot)ctx.rotate(st.rot*Math.PI/180);ctx.drawImage(im,-w2,-h2,w2*2,h2*2);ctx.restore();};
@@ -2154,6 +2158,36 @@ function stampEdgeWorld(st){const e=stampEdges(st);if(!e)return null;const h=sta
 function nearestStampEdge(pt,maxD){let best=null;for(const st of(S.stamps||[])){const ew=stampEdgeWorld(st);if(!ew)continue;for(const q of ew){const dx=q.x-pt.x,dy=q.y-pt.y,d=dx*dx+dy*dy;if((!best||d<best.d2)&&d<maxD*maxD)best={st,x:q.x,y:q.y,fx:q.fx,fy:q.fy,d2:d}}}return best}
 function stampHasBind(id){for(const p of S.paths)for(const n of p.nodes)if(n.st&&n.st.id===id)return true;return false}
 function resolveStampAttach(){if(!S.stamps||!S.stamps.length)return;for(const p of S.paths){if(!p.nodes)continue;for(const n of p.nodes){if(!n.st)continue;const st=getStamp(n.st.id);if(!st){continue}const im=stampImgs[st.id];if(!im||!im.complete)continue;const h=stampH(st),cx=st.x+st.w/2,cy=st.y+h/2,a=(st.rot||0)*Math.PI/180,c=Math.cos(a),s=Math.sin(a),ux=n.st.fx*st.w,uy=n.st.fy*h,X=cx+ux*c-uy*s,Y=cy+ux*s+uy*c,dx=X-n.x,dy=Y-n.y;if(dx||dy)moveNode(n,dx,dy)}}}
+/* 把素材预烘焙成一张"素材贴片"（含过边界回卷），像蕾丝贴片一样每格只画一次，避免每帧逐素材重画 */
+function rebuildStampTile(ppm){const list=S.stamps||[];if(!list.length||S.mode==='piece'){stampTile=null;stampTileV=stampVer;stampTilePPM=ppm;return;}
+  const pw=Math.max(1,Math.min(4096,Math.round(S.W*ppm))),ph=Math.max(1,Math.min(4096,Math.round(S.H*ppm))),k=pw/S.W;
+  const c=mkCanvas(pw,ph),x=c.getContext('2d');x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';
+  const offs=[];for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){if(S.mode==='border'&&j!==0)continue;offs.push(latOff(i,j));}
+  for(const st of list){const im=stampImgs[st.id];if(!im||!im.complete||!im.width)continue;const sh=stampH(st);for(const[dx,dy]of offs){x.save();x.translate((st.x+dx+st.w/2)*k,(st.y+dy+sh/2)*k);if(st.rot)x.rotate(st.rot*Math.PI/180);x.drawImage(im,-st.w*k/2,-sh*k/2,st.w*k,sh*k);x.restore();}}
+  stampTile=c;stampTilePPM=ppm;stampTileV=stampVer;}
+function drawStampsTiled(){const list=S.stamps||[];if(!list.length){stampTile=null;return;}
+  const ppm=tilePPM||Math.max(1,V.s);
+  if(stampTileV!==stampVer||!stampTile||Math.abs(stampTilePPM-ppm)>stampTilePPM*0.35)rebuildStampTile(ppm);
+  if(!stampTile)return;
+  const W=S.W,H=S.H,w=cv.width/dpr,h=cv.height/dpr,x0=-V.ox/V.s,y0=-V.oy/V.s,x1=(w-V.ox)/V.s,y1=(h-V.oy)/V.s;
+  let i0=Math.floor(x0/W)-1,i1=Math.ceil(x1/W)+1,j0=Math.floor(y0/H)-1,j1=Math.ceil(y1/H)+1;if(S.mode==='border')j0=j1=0;
+  if((i1-i0)>40){i0=-20;i1=20}if((j1-j0)>40){j0=-20;j1=20}
+  ctx.imageSmoothingEnabled=true;ctx.globalAlpha=1;
+  for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){const[dx,dy]=latOff(i,j);ctx.drawImage(stampTile,sX(dx),sY(dy),W*V.s,H*V.s);}}
+/* 成品导出：PNG 素材是平面图，没有立体数据——按它的 alpha 轮廓生成浮雕（边缘倒角），烘进法线图和高度图，让素材在 CLO 里也有起伏。就地修改传入的 normC / heightC */
+function bakeStampRelief(normC,heightC,rw,rh,list){if(!list||!list.length||!normC||!heightC)return;const w=normC.width,h=normC.height,sx=w/rw,sy=h/rh;
+  const offs=[];if(S.mode==='piece'){offs.push([0,0])}else{for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){if(S.mode==='border'&&j!==0)continue;offs.push(latOff(i,j))}}
+  const hc=mkCanvas(w,h),hx=hc.getContext('2d');hx.fillStyle='#000';hx.fillRect(0,0,w,h);const tmp=mkCanvas(1,1),tx=tmp.getContext('2d');
+  for(const st of list){const im=stampImgs[st.id];if(!im||!im.complete||!im.width)continue;const sh=stampH(st),bw=Math.max(1,Math.round(st.w*sx)),bh=Math.max(1,Math.round(sh*sy));
+    tmp.width=bw;tmp.height=bh;tx.clearRect(0,0,bw,bh);tx.drawImage(im,0,0,bw,bh);const id=tx.getImageData(0,0,bw,bh),d=id.data;for(let p=0;p<d.length;p+=4){const a=d[p+3];d[p]=d[p+1]=d[p+2]=a;d[p+3]=255}tx.putImageData(id,0,0);
+    for(const[dx,dy]of offs){hx.save();hx.globalCompositeOperation='lighten';hx.translate((st.x+dx+st.w/2)*sx,(st.y+dy+sh/2)*sy);if(st.rot)hx.rotate(st.rot*Math.PI/180);hx.drawImage(tmp,-bw/2,-bh/2);hx.restore();}}
+  const rad=Math.max(1,Math.round(Math.min(w,h)/260));const hb=mkCanvas(w,h),hbx=hb.getContext('2d');hbx.filter='blur('+rad+'px)';hbx.drawImage(hc,0,0);hbx.filter='none';const hd=hbx.getImageData(0,0,w,h).data;
+  const HL=0.5,heC=mkCanvas(w,h),hex=heC.getContext('2d'),heid=hex.createImageData(w,h),heo=heid.data;for(let p=0;p<hd.length;p+=4){const v=hd[p]*HL;heo[p]=heo[p+1]=heo[p+2]=v;heo[p+3]=255}hex.putImageData(heid,0,0);
+  {const c=heightC.getContext('2d');c.globalCompositeOperation='lighten';c.drawImage(heC,0,0);c.globalCompositeOperation='source-over';}
+  const str=(+S.exp.strength||1)*2.4,fy=S.exp.flipY?-1:1,G=(x,y)=>{x=x<0?0:x>=w?w-1:x;y=y<0?0:y>=h?h-1:y;return hd[(y*w+x)*4]/255;};
+  const nC=mkCanvas(w,h),ncx=nC.getContext('2d'),nid=ncx.createImageData(w,h),no=nid.data;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4,a=hd[i]/255;if(a<0.03){no[i+3]=0;continue}const gx=(G(x+1,y)-G(x-1,y))*str,gy=(G(x,y+1)-G(x,y-1))*str*fy;let nx=-gx,ny=-gy,nz=1,l=Math.hypot(nx,ny,nz)||1;no[i]=Math.round((nx/l*.5+.5)*255);no[i+1]=Math.round((ny/l*.5+.5)*255);no[i+2]=Math.round((nz/l*.5+.5)*255);no[i+3]=Math.round(Math.min(1,a*1.4)*255)}
+  ncx.putImageData(nid,0,0);{const c=normC.getContext('2d');c.drawImage(nC,0,0);}}
 /* 导出时把素材合成到蕾丝下面（素材在底，钩针搭桥在上） */
 function composeStamps(laceCanvas,rx,ry,rw,rh,stampsList){const list=stampsList||S.stamps;if(!list||!list.length)return laceCanvas;
   const w=laceCanvas.width,h=laceCanvas.height,sx=w/rw,sy=h/rh,out=mkCanvas(w,h),x=out.getContext('2d');x.imageSmoothingQuality='high';
@@ -2219,9 +2253,9 @@ $('#stampLoad').onclick=()=>$('#stampIn').click();
 $('#stampIn').addEventListener('change',e=>{if(e.target.files.length)importStampFiles([...e.target.files]);e.target.value=''});
 $('#stampGrid').addEventListener('click',e=>{const x=e.target.closest('[data-stampx]');if(x){e.stopPropagation();delStamp(x.dataset.stampx);return}const it=e.target.closest('[data-stamp]');if(it){selStamp=it.dataset.stamp;setTool('select');schedule();syncPanel()}});
 $('#stampDel').onclick=()=>{if(selStamp)delStamp(selStamp)};
-num($('#stampW'),v=>{const st=getStamp(selStamp);if(st){hist();st.w=Math.max(1,v);schedule();autosave()}});
-num($('#stampRot'),v=>{const st=getStamp(selStamp);if(st){hist();st.rot=((v%360)+360)%360;schedule();autosave()}});
-$('#stampRot0').onclick=()=>{const st=getStamp(selStamp);if(st){hist();st.rot=0;schedule();syncPanel();autosave()}};
+num($('#stampW'),v=>{const st=getStamp(selStamp);if(st){hist();st.w=Math.max(1,v);stampVer++;schedule();autosave()}});
+num($('#stampRot'),v=>{const st=getStamp(selStamp);if(st){hist();st.rot=((v%360)+360)%360;stampVer++;schedule();autosave()}});
+$('#stampRot0').onclick=()=>{const st=getStamp(selStamp);if(st){hist();st.rot=0;stampVer++;schedule();syncPanel();autosave()}};
 $('#repeat').addEventListener('change',e=>{hist();S.repeat=e.target.value;invalidate();syncPanel()});
 $('#preset').addEventListener('change',e=>{if(e.target.value==='custom')return;hist();const[w,h]=e.target.value.split('x').map(Number);setSize(w,h);fit()});
 num($('#uW'),v=>{if(S.mode==='piece')return;hist();setSize(Math.max(5,v),S.H)});num($('#uH'),v=>{if(S.mode==='piece')return;hist();setSize(S.W,Math.max(2,v))});
@@ -2315,6 +2349,7 @@ async function openExport(){finishDrawing(true);const dlg=$('#exportDlg');const 
   await new Promise(res=>setTimeout(res,40));
   try{const t0=performance.now();const rr=renderRegion(0,0,sup.w,sup.h,pxW,pxH,2);
     let baseC=rr.c;
+    if((S.stamps||[]).length)bakeStampRelief(rr.n,rr.h,sup.w,sup.h,S.stamps);
     if(S.mode==='piece'){clipCanvasToPiece(rr.c);clipCanvasToPiece(rr.n);clipCanvasToPiece(rr.h);baseC=composeStamps(rr.c,0,0,sup.w,sup.h);clipCanvasToPiece(baseC)}
     else baseC=composeStamps(rr.c,0,0,sup.w,sup.h);
     EX={base:baseC,normal:rr.n,height:rr.h,opacity:opacityFrom(baseC),w:sup.w,h:sup.h,pxW,pxH,errs:r.errs.length};
@@ -2356,7 +2391,7 @@ function renderPieceSet(i){const p=S.pieces[i];
   const sv={paths:S.paths,fills:S.fills,motif:S.motif,W:S.W,H:S.H,pa:S.pieceActive};
   S.pieceActive=i;S.paths=doc.paths||[];S.fills=doc.fills||[];S.motif=doc.motif||null;S.W=p.w;S.H=p.h;sceneVer++;
   const pxW=Math.round(S.exp.px),pxH=Math.max(1,Math.round(S.exp.px/p.w*p.h));
-  const rr=renderRegion(0,0,p.w,p.h,pxW,pxH,2);clipCanvasToPiece(rr.c);clipCanvasToPiece(rr.n);clipCanvasToPiece(rr.h);
+  const rr=renderRegion(0,0,p.w,p.h,pxW,pxH,2);if((doc.stamps||[]).length)bakeStampRelief(rr.n,rr.h,p.w,p.h,doc.stamps);clipCanvasToPiece(rr.c);clipCanvasToPiece(rr.n);clipCanvasToPiece(rr.h);
   let baseC=composeStamps(rr.c,0,0,p.w,p.h,doc.stamps||[]);clipCanvasToPiece(baseC);
   const set={base:baseC,normal:rr.n,height:rr.h,opacity:opacityFrom(baseC)};
   S.paths=sv.paths;S.fills=sv.fills;S.motif=sv.motif;S.W=sv.W;S.H=sv.H;S.pieceActive=sv.pa;sceneVer++;return set}
