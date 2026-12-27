@@ -348,12 +348,17 @@ function migrate(o){const d=defState();const r=Object.assign(d,o);delete r.net;r
 
 /* ============ 历史 ============ */
 let undoS=[],redoS=[],lastPush=0;
-function pushSnap(snap){undoS.push(snap);if(undoS.length>150)undoS.shift();redoS=[];lastPush=performance.now()}
-function hist(){pushSnap(JSON.stringify(S))}
+/* 快照不带素材 PNG 的 base64（太占内存，撤销栈会爆）；src 存旁路，加载时还原 */
+const stampSrcCache={};
+function cacheStampSrc(){for(const st of(S.stamps||[]))if(st.src)stampSrcCache[st.id]=st.src}
+function restoreStampSrc(){for(const st of(S.stamps||[]))if(!st.src&&stampSrcCache[st.id])st.src=stampSrcCache[st.id]}
+function snapStr(){cacheStampSrc();const st=S.stamps;if(st&&st.length){const lite=Object.assign({},S,{stamps:st.map(s=>Object.assign({},s,{src:null}))});return JSON.stringify(lite)}return JSON.stringify(S)}
+function pushSnap(snap){undoS.push(snap);if(undoS.length>60)undoS.shift();redoS=[];lastPush=performance.now()}
+function hist(){pushSnap(snapStr())}
 function histThrottle(){if(performance.now()-lastPush>700)hist();else lastPush=performance.now()}
-function undo(){if(!undoS.length)return;finishDrawing(true);redoS.push(JSON.stringify(S));S=JSON.parse(undoS.pop());afterLoad()}
-function redo(){if(!redoS.length)return;undoS.push(JSON.stringify(S));S=JSON.parse(redoS.pop());afterLoad()}
-function afterLoad(){loadStamps();const ids=new Set(S.paths.map(p=>p.id));sel=new Set([...sel].filter(i=>ids.has(i)));selNode=null;drawing=null;syncPanel();invalidate()}
+function undo(){if(!undoS.length)return;finishDrawing(true);redoS.push(snapStr());S=JSON.parse(undoS.pop());afterLoad()}
+function redo(){if(!redoS.length)return;undoS.push(snapStr());S=JSON.parse(redoS.pop());afterLoad()}
+function afterLoad(){restoreStampSrc();loadStamps();const ids=new Set(S.paths.map(p=>p.id));sel=new Set([...sel].filter(i=>ids.has(i)));selNode=null;drawing=null;syncPanel();invalidate()}
 
 /* ============ 曲线几何 ============ */
 const cub=(p0,p1,p2,p3,t)=>{const u=1-t;return u*u*u*p0+3*u*u*t*p1+3*u*t*t*p2+t*t*t*p3};
@@ -1680,7 +1685,7 @@ cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const pt
   if(refMoving&&refImg&&e.button===0){hist();drag={type:'ref',start:pt,ox:S.ref.x,oy:S.ref.y};return}
   if(pickCenter&&e.button===0){hist();setSym({cx:+pt.x.toFixed(2),cy:+pt.y.toFixed(2)});pickCenter=false;updateCursor();updateHint();return}
   if(e.button===1||spaceDown||tool==='hand'){drag={type:'pan',sx:e.clientX,sy:e.clientY,ox:V.ox,oy:V.oy};cv.style.cursor='grabbing';return}
-  if(e.button!==0)return;const snap=JSON.stringify(S);
+  if(e.button!==0)return;const snap=snapStr();
   if(tool==='stitch'){stitchDown(pt,e);return}
   if(tool==='fill'){fillDown(pt,e);return}
   if((tool==='pen'||tool==='direct')&&!e.shiftKey&&!e.altKey){const hh=hitHandle(pt);if(hh){drag={type:'handle',pid:hh.p.id,idx:hh.i,side:hh.side,snap};interacting=true;return}}
@@ -1914,7 +1919,7 @@ const pickFill=(id,add)=>{if(!add)selFills.clear();if(id==null){selFill=null;ret
 const selFillList=()=>S.fills.filter(f=>selFills.has(f.id));
 const getFill=id=>S.fills.find(f=>f.id===id);
 function fillAt(pt){for(let i=S.fills.length-1;i>=0;i--){const f=S.fills[i];const R=regionOf(f);if(R.n&&regionInside(R)(pt.x,pt.y))return f}return null}
-function fillDown(pt,e){for(let i=S.fills.length-1;i>=0;i--){const q=S.fills[i];if(q.visible!==false&&Math.hypot(pt.x-q.seed.x,pt.y-q.seed.y)*V.s<9){pickFill(q.id,e.shiftKey);if(e.shiftKey){syncPanel();schedule();return}drag={type:'seed',fid:q.id,snap:JSON.stringify(S)};interacting=true;syncPanel();return}}
+function fillDown(pt,e){for(let i=S.fills.length-1;i>=0;i--){const q=S.fills[i];if(q.visible!==false&&Math.hypot(pt.x-q.seed.x,pt.y-q.seed.y)*V.s<9){pickFill(q.id,e.shiftKey);if(e.shiftKey){syncPanel();schedule();return}drag={type:'seed',fid:q.id,snap:snapStr()};interacting=true;syncPanel();return}}
   const f=fillAt(pt);
   if(f){if(e.altKey){hist();S.fills=S.fills.filter(q=>q!==f);pickFill(null);invalidate();syncPanel();return}pickFill(f.id,e.shiftKey);syncPanel();schedule();return}
   if(e.shiftKey)return;
