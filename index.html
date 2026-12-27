@@ -93,6 +93,16 @@ body.en .pal button small{font-size:11px;color:var(--tx);font-weight:600;white-s
 .libit span{font-size:9px;color:var(--mu);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .libx{position:absolute;top:0;right:0;width:16px;height:16px;line-height:14px;padding:0;min-width:0;border-radius:0 4px 0 6px;background:rgba(30,31,35,.8);color:#f0a0a0;font-size:13px}.pal .grp{grid-column:1/-1;font-size:10px;color:var(--mu);margin:4px 0 0}
 .pal button.on{outline:2px solid var(--ac2);outline-offset:-1px}
+#secNav{position:sticky;top:0;z-index:6;display:flex;flex-direction:column;gap:5px;padding:6px;background:var(--pn);border-bottom:1px solid var(--ln)}
+#secNav .secnav-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:3px}
+#secSearch{width:100%;padding:4px 8px;border:1px solid var(--ln);border-radius:6px;background:#fff;font:inherit}
+.navflash{animation:navflash 1.5s ease}
+@keyframes navflash{0%{background:transparent}18%{background:#f3e3bd}100%{background:transparent}}
+.secnav-btn{display:flex;flex-direction:column;align-items:center;gap:0;padding:4px 1px;height:auto;min-width:0;color:var(--mu)}
+.secnav-btn b{font-size:14px;color:var(--ac2);font-weight:600}
+.secnav-btn small{font-size:8px;line-height:1.1;white-space:nowrap;overflow:hidden;max-width:100%;text-overflow:ellipsis}
+.secnav-btn.on{background:#ece6dc;border-color:var(--ac)}.secnav-btn.on b{color:var(--ac2)}
+body.en .secnav-btn small{font-size:8px;color:var(--mu);font-weight:400}
 </style>
 </head>
 <body>
@@ -172,9 +182,12 @@ body.en .pal button small{font-size:11px;color:var(--tx);font-weight:600;white-s
     <div class="row r-loopgap"><span class="l">环间距 Loop spacing ×</span><input type="number" id="stLoopGap" min="0.4" max="5" step="0.1" title="水滴环边：相邻小环的间距倍数（只改间距，不改环大小）"></div>
     <div class="row"><span class="l">光泽 Sheen</span><input type="range" id="stSheen" min="0" max="1" step="0.05"></div>
     <div class="row"><span class="l">粗细变化 Width vary</span><input type="range" id="stVary" min="0" max="1" step="0.05" title="让这条线沿着走向有自然的粗细起伏，开放端渐细"></div>
+    <div class="row"><span class="l">线形 Width profile</span><select id="stProf" title="像 Illustrator 的宽度配置：沿线从粗到细、两端细或一端细">
+      <option value="uniform">均匀 Uniform</option><option value="thinEnd">末端渐细 Thick→thin</option><option value="thinStart">起端渐细 Thin→thick</option>
+      <option value="thinBoth">两端细 Thin ends</option><option value="thinMid">中间细 Thin middle</option></select></div>
     <div class="row"><span class="l">加一圈的花样 Round</span><select id="roundLt"></select></div>
     <div class="row"><button id="btnRoundOut" class="primary" style="flex:1">向外加一圈 Add outside</button><button id="btnRoundIn" style="flex:1">向内加一圈 Add inside</button></div>
-    <div class="note">选中一条线（闭合的最好），选一种花样，往外或往里加一圈；新的一圈会被选中，接着点就能一圈圈加下去，每圈可以换不同的花样。短针、中长针、长针、长长针会真的钩进上一圈，针数自动加减。</div>
+    <div class="note">选中一条线（闭合的最好），选一种花样，往外或往里加一圈；新的一圈会被选中，接着点就能一圈圈加下去，每圈可以换不同的花样。短针、中长针、长针、长长针会真的钩进上一圈，针数自动加减。<b>想只加一段：</b>先用钢笔/直接选择按住 Shift 选中这段上连续的几个点，再点加一圈，就只沿这一段加。</div>
     <div class="row"><button id="btnFlipRow" style="flex:1" title="针或扇形往线的另一侧长 Grow to the other side">翻面 Flip side</button></div>
   </div></details>
 
@@ -328,7 +341,7 @@ function migrate(o){const d=defState();const r=Object.assign(d,o);delete r.net;r
   r.sym=Object.assign(defState().sym,o.sym||{});r.style=Object.assign(defState().style,{color:(o.style&&o.style.color)||d.style.color},o.v>=4?o.style:{});r.fills=o.fills||[];r.pieces=o.pieces||[];r.pieceActive=o.pieceActive||0;r.pieceDocs=o.pieceDocs||{};r.unitDoc=o.unitDoc||null;r.stamps=o.stamps||[];if((o.v||0)<5){if(r.gauge.thread==.5&&r.gauge.hook==1)r.gauge={thread:.3,hook:.75};for(const f of r.fills)delete f.cell}r.ref=Object.assign(defState().ref,o.ref||{});delete r.refData;
   /* 旧版本的线条（刺绣线迹）转成起针锁针，针数跟着长度走 */
   r.paths=(o.paths||[]).map(p=>{const q={id:p.id,name:p.name,nodes:p.nodes,closed:!!p.closed,visible:p.visible!==false,sym:p.sym||{type:'none',n:6,cx:r.W/2,cy:r.H/2},color:p.color||r.style.color,sheen:p.sheen??.4,
-    row:p.row||{kind:'chain',auto:true,st:[],lv:1},yarn:p.yarn||'mercer',thick:p.thick||1};if(q.row&&!q.row.lt)q.row.lt=q.row.kind==='ring'?'ring':q.row.kind==='row'?(q.row.st[0]?.t||'sc'):'ch';if(q.row&&q.row.kind==='guide')q.row=null;if(p.g)q.g=p.g;q.nodes.forEach(n=>{if(!n.t)n.t=inferT(n);delete n.w});return q});return r}
+    row:p.row||{kind:'chain',auto:true,st:[],lv:1},yarn:p.yarn||'mercer',thick:p.thick||1};if(p.ss!=null)q.ss=p.ss;if(p.vary!=null)q.vary=p.vary;if(p.prof)q.prof=p.prof;if(q.row&&!q.row.lt)q.row.lt=q.row.kind==='ring'?'ring':q.row.kind==='row'?(q.row.st[0]?.t||'sc'):'ch';if(q.row&&q.row.kind==='guide')q.row=null;if(p.g)q.g=p.g;q.nodes.forEach(n=>{if(!n.t)n.t=inferT(n);delete n.w});return q});return r}
 
 /* ============ 历史 ============ */
 let undoS=[],redoS=[],lastPush=0;
@@ -832,9 +845,15 @@ function line_tangent(DD,x,y,sp){const{D,gx,gy,res}=DD,i=Math.max(1,Math.min(gx-
 
 const geoCache=new Map();
 function geom(p,depth=0){return withSS(p.ss,()=>geomRaw(p,depth))}
+function widthProfile(prof,t){const lo=0.16;switch(prof){
+  case'thinEnd':return 1-(1-lo)*t;
+  case'thinStart':return lo+(1-lo)*t;
+  case'thinBoth':return lo+(1-lo)*Math.sin(Math.PI*t);
+  case'thinMid':return 1-(1-lo)*Math.sin(Math.PI*t);
+  default:return 1;}}
 function geomRaw(p,depth=0){const R=p.row,base=R&&R.kind==='row'&&R.base?getPath(R.base):null;
   const bg=base&&base!==p&&depth<64?geom(base,depth+1):null;
-  const sc=scene(),key=p.id+'|'+(p.yarn||'')+'|'+(p.thick||1)+'|'+(p.ss||1)+'|'+(p.vary||0)+'|'+(p.g||'')+'|'+(p.row?JSON.stringify(p.row):'0')+'|'+(sc.localSig.get(p.id)||0)+'|'+sc.gkey+'|'+(bg?bg.key:'');let g=geoCache.get(p.id);if(g&&g.key===key)return g;
+  const sc=scene(),key=p.id+'|'+(p.yarn||'')+'|'+(p.thick||1)+'|'+(p.ss||1)+'|'+(p.vary||0)+'|'+(p.prof||'')+'|'+(p.g||'')+'|'+(p.row?JSON.stringify(p.row):'0')+'|'+(sc.localSig.get(p.id)||0)+'|'+sc.gkey+'|'+(bg?bg.key:'');let g=geoCache.get(p.id);if(g&&g.key===key)return g;
   const prims=[],copies=[],Y=yarnOf(p),r=Y.r,gg={r},mats=symMats(p.sym);
   mats.forEach((m,mi)=>{const cp={tops:[],anch:[],ctr:[],ring:null,w:0};copies.push(cp);if(!R||R.lt==='none'||p.nodes.length<2)return;
     const nodes=xfNodes(m,p.nodes),pts=flattenNodes(nodes,p.closed,.25);if(pts.length<2)return;const line0=mkLine(pts,p.closed),L=line0.len;if(L<1e-6)return;
@@ -867,10 +886,11 @@ function geomRaw(p,depth=0){const R=p.row,base=R&&R.kind==='row'&&R.base?getPath
     applyCross(curves,env.cross,r,Math.max(r*4,(cp.w||stitchW())*.55));
     for(const c of curves)polyPrims(prims,c.pts,Y,rng(),c.closed);
     /* 粗细变化：按沿线位置给线的半径加平滑起伏，开放端渐细（每条线可调） */
-    const vary=+p.vary||0;if(vary>0&&prims.length){const SS=160,samp=new Float32Array(SS*3);for(let k=0;k<SS;k++){const q=line0.at(k/(SS-1)*L);samp[k*3]=q.x;samp[k*3+1]=q.y;samp[k*3+2]=k/(SS-1)}
+    const vary=+p.vary||0,prof=p.prof||'uniform';if((vary>0||prof!=='uniform')&&prims.length){const SS=160,samp=new Float32Array(SS*3);for(let k=0;k<SS;k++){const q=line0.at(k/(SS-1)*L);samp[k*3]=q.x;samp[k*3+1]=q.y;samp[k*3+2]=k/(SS-1)}
       const waves=Math.max(1.5,L/(stitchW()*7));
       for(const q of prims){const mx=(q.x0+q.x1)/2,my=(q.y0+q.y1)/2;let bd=1e18,bt=0;for(let k=0;k<SS;k++){const dx=samp[k*3]-mx,dy=samp[k*3+1]-my,d=dx*dx+dy*dy;if(d<bd){bd=d;bt=samp[k*3+2]}}
-        let f=1+vary*0.33*Math.sin(bt*6.2832*waves);if(!p.closed){const e=Math.min(bt,1-bt);f*=0.4+0.6*Math.min(1,e/0.1)}q.r*=Math.max(0.3,f)}}});
+        let f=1;if(vary>0){f=1+vary*0.33*Math.sin(bt*6.2832*waves);if(!p.closed){const e=Math.min(bt,1-bt);f*=0.4+0.6*Math.min(1,e/0.1)}}
+        if(prof!=='uniform')f*=widthProfile(prof,bt);q.r*=Math.max(0.12,f)}}});
   let x1=Infinity,y1=Infinity,x2=-Infinity,y2=-Infinity;for(const q of prims){x1=Math.min(x1,q.x0-q.r,q.x1-q.r);y1=Math.min(y1,q.y0-q.r,q.y1-q.r);x2=Math.max(x2,q.x0+q.r,q.x1+q.r);y2=Math.max(y2,q.y0+q.r,q.y1+q.r)}
   g={key,prims,copies,bbox:isFinite(x1)?{x1,y1,x2,y2}:null};geoCache.set(p.id,g);return g}
 /* 转化：把结构线变成某种做法（针数跟着线长走，逐针改过以后才固定） */
@@ -921,8 +941,21 @@ function extentOfRaw(p){const R=p.row,r=yarnOf(p).r;if(!R||R.lt==='none')return{
   if(R.kind==='row'){const b=getPath(R.base),h=Math.max(...R.st.map(s=>stH(s.t)),r),bs=b?baseSide(p,b):-1;return bs<0?{out:r*1.2,in:h}:{out:h,in:r*1.2}}
   const h=patternH(p);if(R.kind==='lace'&&CENTRED.has(R.lt)||R.lt==='ch'||R.lt==='cord')return{out:h,in:h};
   return R.flip?{out:r*1.5,in:h}:{out:h,in:r*1.5}}
-function addRound(p,lt,dir){return withSS(p.ss,()=>addRoundRaw(p,lt,dir))}
-function addRoundRaw(p,lt,dir){const e=extentOf(p),r=yarnOf(p).r,gap=r*.5,F=outFrame(p),L=F.L;if(L<1e-6)return null;
+function addRound(p,lt,dir,seg){return withSS(p.ss,()=>addRoundRaw(p,lt,dir,seg))}
+function addRoundRaw(p,lt,dir,seg){
+  /* 选段加一圈：selNodes 选中了一段连续的点时，只沿这一段加（生成一条开放线） */
+  if(seg&&seg.length>=2&&(seg[seg.length-1]-seg[0])>=1){const sub=p.nodes.slice(seg[0],seg[seg.length-1]+1);if(sub.length<2)return null;
+    const e2=extentOf(p),r2=yarnOf(p).r,gap2=r2*.5,hN=CENTRED.has(lt)?patternH({row:{lt,kind:'lace'},yarn:p.yarn,thick:p.thick,ss:p.ss}):(isStitch(lt)?stH(lt):0);
+    const d2=(dir>0?e2.out:e2.in)+gap2+(CENTRED.has(lt)?hN:0);
+    const _b=simplifyPts(flattenNodes(sub,false,.25),false,Math.max(.08,r2*.3));if(_b.length<2)return null;
+    const fl=mkLine(_b,false),q0=fl.at(0),[nx0,ny0]=unitN(q0);let _s0=null;for(let i=1;i<_b.length;i++){const dx=_b[i].x-_b[0].x,dy=_b[i].y-_b[0].y,l=Math.hypot(dx,dy);if(l>1e-6){_s0={x:-dy/l,y:dx/l};break}}
+    const _m=Math.abs(d2)*((_s0&&(_s0.x*nx0+_s0.y*ny0)>0)?1:-1)*(dir<0?-1:1);
+    const _o=offsetPoly(_b,false,_m);if(_o.length<2){toast('这一段放不下一圈了');return null}
+    const nodes2=_o.map(q=>({x:q.x,y:q.y,ix:q.x,iy:q.y,ox:q.x,oy:q.y,t:'corner'}));
+    const lv2=(p.row?.lv||1)+1,np2=newPath(nodes2,false,{name:`第 ${lv2} 圈(段) · ${LT[lt].zh}`,color:p.color,sheen:p.sheen,yarn:p.yarn,thick:p.thick,ss:p.ss,sym:clone(p.sym)});
+    convertPath(np2,lt);np2.row.lv=lv2;np2.row.flip=dir<0;
+    const i2=S.paths.indexOf(p);S.paths.splice(S.paths.indexOf(np2),1);S.paths.splice(dir>0?i2+1:i2,0,np2);np2.g=p.g||(p.g=uid());return np2;}
+  const e=extentOf(p),r=yarnOf(p).r,gap=r*.5,F=outFrame(p),L=F.L;if(L<1e-6)return null;
   /* 针型花样能不能直接钩进基础行：基础行是锁针链、同方向的钩行、或朝这一侧长的针带 */
   const R=p.row,stitch=isStitch(lt);let into=false;
   if(stitch&&R&&(R.kind==='chain'||R.kind==='row')){if(R.lt==='ch'||R.lt==='cord')into=true;else if(R.kind==='row'){const b=getPath(R.base);into=!b||baseSide(p,b)===-dir}else into=(R.flip?-1:1)===dir}
@@ -1936,7 +1969,7 @@ function syncPanel(){
   {const symN=t.filter(p=>p.sym&&p.sym.type!=='none').length,grp=t.some(p=>p.g)&&tool==='select';
    $('#styleTarget').textContent=t.length?`选中 ${t.length} 条`+(symN?`（其中 ${symN} 条带对称副本，副本会一起变）`:'')+(grp?'（组合会整组选中，只改一条请用直接选择 A）':''):'新线的默认'}
   $('#gThread').value=S.gauge.thread;$('#gHook').value=S.gauge.hook;$('#stColor').value=src.color||'#f4eee2';$('#stSheen').value=src.sheen??.4;
-  $('#stYarn').value=src.yarn||'mercer';$('#stThick').value=src.thick||1;$('#stSS').value=src.ss||1;$('#stVary').value=src.vary||0;
+  $('#stYarn').value=src.yarn||'mercer';$('#stThick').value=src.thick||1;$('#stSS').value=src.ss||1;$('#stVary').value=src.vary||0;{const sp2=$('#stProf');if(sp2)sp2.value=src.prof||'uniform';}
   const curLT=t.length?(t[0].row?t[0].row.lt:'none'):curLine;
   const pal=(sel,map,on)=>$$(sel+' [data-k]').forEach(b=>{b.classList.toggle('on',b.dataset.k===on);const im=b.querySelector('img');if(im&&map[b.dataset.k]&&im.src!==map[b.dataset.k])im.src=map[b.dataset.k]});
   pal('#linePal',LT_THUMB,curLT);pal('#stitchPal',ST_THUMB,curSt);
@@ -1975,6 +2008,7 @@ const num=(el,f)=>el.addEventListener('change',()=>{const v=parseFloat(el.value)
 $('#stColor').addEventListener('input',e=>setStyle('color',e.target.value));
 $('#stSheen').addEventListener('input',e=>setStyle('sheen',+e.target.value));
 $('#stVary').addEventListener('input',e=>setStyle('vary',+e.target.value));
+$('#stProf').addEventListener('change',e=>setStyle('prof',e.target.value));
 $('#stYarn').addEventListener('change',e=>{hist();const y=e.target.value,sh=YARNS[y][4];S.style.yarn=y;S.style.sheen=sh;for(const p of targets()){p.yarn=y;p.sheen=sh}invalidate();syncPanel()});
 num($('#stThick'),v=>setStyle('thick',Math.max(.05,Math.min(4,v))));
 num($('#stLoopGap'),v=>{const ts=targets().filter(p=>p.row&&p.row.lt==='loopfringe');if(!ts.length)return;hist();const g=Math.max(.4,Math.min(5,v));for(const p of ts)p.row.gap=g;invalidate();autosave()});
@@ -1999,7 +2033,10 @@ function setCount(p,n){freezeRow(p);n=Math.max(1,Math.min(2000,Math.round(n)));c
 $('#btnRowN').onclick=()=>{const p=one();if(!p)return;const v=parseInt($('#rowN').value);if(!(v>0))return;hist();setCount(p,v);invalidate();syncPanel()};
 $('#btnRowFit').onclick=()=>{const p=one();if(!p)return;hist();if(p.row.kind==='chain'){p.row.auto=true;p.row.st=[]}else{const st=rowStats(p);if(st)setCount(p,st.n*st.tight)}invalidate();syncPanel()};
 {const el=$('#roundLt');let g0='',h='';for(const[k,g,zh,en]of LINE_TYPES){if(k==='none')continue;if(g!==g0){if(g0)h+='</optgroup>';h+=`<optgroup label="${g}">`;g0=g}h+=`<option value="${k}">${zh} ${en}</option>`}el.innerHTML=h+'</optgroup>';el.value='sc'}
-const roundBtn=dir=>{const t=targets();if(t.length!==1){toast('先选中一条线（只选一条）');return}const p=t[0],lt=$('#roundLt').value;hist();if(p.row)freezeRow(p);const np=addRound(p,lt,dir);if(!np){undo();return}sel=new Set([np.id]);selSt=null;invalidate();syncPanel()};
+const roundBtn=dir=>{const t=targets();if(t.length!==1){toast('先选中一条线（只选一条）');return}const p=t[0],lt=$('#roundLt').value;
+  const idxs=[...selNodes].filter(k=>k.slice(0,k.lastIndexOf('|'))===p.id).map(k=>+k.slice(k.lastIndexOf('|')+1)).sort((a,b)=>a-b);
+  const seg=idxs.length>=2?[idxs[0],idxs[idxs.length-1]]:null;
+  hist();if(p.row&&!seg)freezeRow(p);const np=addRound(p,lt,dir,seg);if(!np){undo();return}sel=new Set([np.id]);selNodes.clear();selSt=null;invalidate();syncPanel()};
 $('#btnRoundOut').onclick=()=>roundBtn(1);$('#btnRoundIn').onclick=()=>roundBtn(-1);
 $('#btnRound').onclick=()=>{hist();finishDrawing(true);const t=curSt==='ch'||curSt==='picot'?'sc':curSt,n={sl:8,sc:8,hdc:10,dc:12,tr:16}[t]||8;
   const c=S.sym.type!=='none'?{x:S.sym.cx,y:S.sym.cy}:{x:S.W/2,y:S.H/2};const ps=startRound(c.x,c.y,t,n);for(const q of ps){q.yarn=S.style.yarn;q.thick=S.style.thick}sel=new Set([ps[1].id]);selSt=null;invalidate();syncPanel()};
@@ -2493,6 +2530,29 @@ window.addEventListener('resize',resize);
 try{glInit()}catch(e){glErr=e.message}
 try{const lg=localStorage.getItem('lace-studio-lang');if(lg)opt.lang=lg}catch(e){}
 resize();fit();setTool('pen');libLoad();renderLibrary();loadStamps();syncPanel();invalidate();buildThumbsSoon();
+/* ---- 右侧面板：分类图标导航 + 搜索 + 手风琴（一次只展开一个） ---- */
+(function(){const aside=document.querySelector('aside');if(!aside)return;const secs=[...aside.querySelectorAll(':scope > details')];if(!secs.length)return;
+  const ICONS=[['画布','🖼'],['做法','🧶'],['区域填充','🫧'],['针','🪡'],['素材','📎'],['单元库','🧩'],['对称','🔄'],['描图','✏️'],['图层','🗂'],['导出','📤']];
+  const iconFor=t=>{for(const[k,e]of ICONS)if(t.indexOf(k)>=0)return e;return'▧'};
+  const bar=document.createElement('div');bar.id='secNav';
+  const inp=document.createElement('input');inp.id='secSearch';inp.type='search';inp.placeholder='搜索设置… Search';inp.title='输入关键词跳到对应设置';bar.appendChild(inp);
+  const grid=document.createElement('div');grid.className='secnav-grid';bar.appendChild(grid);
+  secs.forEach((d)=>{const sum=d.querySelector('summary');const full=((sum&&sum.textContent)||'').replace(/\s+/g,' ').trim();const sm=sum&&sum.querySelector('small');const main=sm?full.replace(sm.textContent.replace(/\s+/g,' ').trim(),'').trim():full;const toks=main.split(' ');const name=toks[1]||toks[0]||'';
+    const btn=document.createElement('button');btn.className='secnav-btn';btn.title=full;btn.innerHTML='<b>'+iconFor(main)+'</b><small>'+name+'</small>';
+    btn.onclick=()=>{const willOpen=!d.open;secs.forEach(x=>x.open=false);d.open=willOpen;if(willOpen)setTimeout(()=>d.scrollIntoView({block:'start',behavior:'smooth'}),0);active();};
+    grid.appendChild(btn);});
+  aside.insertBefore(bar,aside.firstChild);
+  function active(){[...grid.children].forEach((b,i)=>b.classList.toggle('on',secs[i].open))}
+  secs.forEach(d=>d.addEventListener('toggle',()=>{if(d.open)secs.forEach(x=>{if(x!==d)x.open=false});active()}));
+  /* 搜索索引：分区标题 + 行标签 + 小标题 + 按钮 */
+  const index=[];secs.forEach(d=>{const sum=d.querySelector('summary');if(sum)index.push({el:sum,d,t:sum.textContent.toLowerCase()});
+    d.querySelectorAll('.l,.subh,label.chk,button,option').forEach(el=>{const t=(el.textContent||'').trim();if(t.length>1)index.push({el,d,t:t.toLowerCase()})});});
+  const clearFlash=()=>document.querySelectorAll('.navflash').forEach(e=>e.classList.remove('navflash'));
+  let fuT=0;inp.addEventListener('input',()=>{clearTimeout(fuT);fuT=setTimeout(()=>{const q=inp.value.trim().toLowerCase();clearFlash();if(!q)return;
+    const hit=index.find(it=>it.t.indexOf(q)>=0);if(!hit)return;secs.forEach(x=>x.open=(x===hit.d));active();
+    setTimeout(()=>{const fl=hit.el.closest('.row')||hit.el.closest('.sec')||hit.el;fl.scrollIntoView({block:'center',behavior:'smooth'});void fl.offsetWidth;fl.classList.add('navflash')},30);},140)});
+  secs.forEach((d,i)=>d.open=(i===0));active();
+})();
 i18nApply();
 /* ============ 语言切换（默认中文；英文=去掉中文，少数用词典补全） ============ */
 const I18N_OVR={'蕾丝纹理台':'','版片':'Pieces','← 前':'← Prev','后 →':'Next →','应用':'Apply','选中线的粗细 ×':'Thickness ×','选中线的针大小 ×':'Stitch size ×','针大小 ×':'Stitch size ×','连续方式':'Tiling','单元宽度像素':'Tile width px','导入 CLO 版片 (DXF)…':'Import CLO piece (DXF)…','DXF→mm，通常 1':'DXF→mm, usually 1','结构线 + 模拟 Both':'Both','放一朵花：起针环 + 第一圈 Start a round':'Start a round','自定义 Custom…':'Custom…','自定义 Custom':'Custom','结构':'Structure','我已在平铺预览里看过接缝，确认连续':'I have checked the seams in the preview and confirm it tiles continuously','没检测到对称片的，也额外导出一份镜像（成对的片会自动镜像）':'Also export a mirror for unpaired pieces (paired ones mirror automatically)'};
