@@ -1613,7 +1613,7 @@ const EDIT='';
 const HINTS={
   select:'选择 Selection · 点选图形（空白拖框多选，Shift 加减选）· 拖动移动，拖框上的点缩放、上方圆点旋转 · Alt 拖 = 复制 · 右键 = 菜单（导出资产 / 存素材库 / 复制 / 删除）',
   direct:'直接选择 Direct · 单独选组合里的线或某个点 · 拖点移动 · 双击点切直线/曲线 · 空白拖框多选 · 右键 = 菜单（切点 / 删点）',
-  pen:'钢笔 Pen · 画：空白单击落直线点、按住拖曲线点，回起点闭合 · 续画：Alt+点线迹上的点 · 线上加点：先点线选中再点线上（拖出曲线点） · 改：单击点=选中拖动，双击=切直/曲线，Shift=多选 · 右键=断开/重连/删点',
+  pen:'钢笔 Pen · 画：空白单击落直线点、按住拖曲线点，回起点闭合 · 接线：Alt+点线上任意位置（起/续线）；画线时 Alt+点另一根线=接上并结束 · 线上加点：先点线选中再点线上（拖出曲线点） · 改：单击点=选中拖动，双击=切直/曲线，Shift=多选 · 右键=断开/重连/删点',
   curv:'弯度钢笔 Curvature · 依次单击落点，曲线自动穿过每个点，回到起点闭合，Enter/Esc 结束 · 右键 = 菜单',
   ellipse:'椭圆 Ellipse · 拖拽画椭圆，Shift 正圆，Alt 从中心',
   fill:'填充 Fill · 点结构线围出的空白区域填充（用右边选的填法）· 点已填区域选中它，Alt 点删除 · 拖区域里的橙点移动填充',
@@ -1634,13 +1634,18 @@ cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const pt
     if(p&&p.nodes.length>=2){const f=p.nodes[0];if(Math.hypot(pt.x-f.x,pt.y-f.y)*V.s<8){hist();p.closed=true;finishDrawing();return}}
     /* Shift=多选点；Shift 点空白不做事 */
     if(e.shiftKey&&!drawing){const hm=hitAnchor(pt,S.paths.filter(q=>q.visible));if(hm){const k=nodeKey(hm.p.id,hm.i);if(selNodes.has(k))selNodes.delete(k);else{selNodes.add(k);sel.add(hm.p.id)}selNode={pid:hm.p.id,idx:hm.i};syncPanel();schedule()}return}
-    /* Alt+点 = 从该点继续画（端点=接着画，中间点=接出新线） */
-    if(e.altKey&&!drawing){const hb=hitAnchor(pt,S.paths.filter(q=>q.visible));
-      if(hb){const n=hb.p.nodes[hb.i],end=!hb.p.closed&&hb.p.nodes.length>1&&(hb.i===0||hb.i===hb.p.nodes.length-1);hist();hoverAnc=null;
-        if(end){if(hb.i===0)reversePath(hb.p);drawing=hb.p.id;sel=new Set([hb.p.id]);selNode={pid:hb.p.id,idx:hb.p.nodes.length-1}}
-        else{const np=newPath([{x:n.x,y:n.y,ix:n.x,iy:n.y,ox:n.x,oy:n.y,t:curv?'auto':'corner'}],false);drawing=np.id;sel=new Set([np.id]);selNode={pid:np.id,idx:0}}
+    /* Alt = 接线：目标可以是某个点，也可以是线身上任意位置（在那里自动加一个点）。
+       不在画时：从该处起/续一条线；正在画时：把当前线的末端接到该处并结束。 */
+    if(e.altKey){const hb=hitAnchor(pt,S.paths.filter(q=>q.visible));let tx,ty,tEndP=null,tEndI=-1,didHist=false;
+      if(hb){tx=hb.p.nodes[hb.i].x;ty=hb.p.nodes[hb.i].y;tEndP=hb.p;tEndI=hb.i;}
+      else{const hs=hitSeg(pt,S.paths.filter(q=>q.visible));if(hs){hist();didHist=true;const idx=splitAt(hs.p,hs.i,hs.t);tx=hs.p.nodes[idx].x;ty=hs.p.nodes[idx].y;}}
+      if(tx!=null){hoverAnc=null;
+        if(drawing){const p2=getPath(drawing);if(p2&&(tEndP!==p2)){if(!didHist)hist();p2.nodes.push({x:tx,y:ty,ix:tx,iy:ty,ox:tx,oy:ty,t:'corner'})}finishDrawing();invalidate();syncPanel();return}
+        if(!didHist)hist();const end=tEndP&&!tEndP.closed&&tEndP.nodes.length>1&&(tEndI===0||tEndI===tEndP.nodes.length-1);
+        if(end){if(tEndI===0)reversePath(tEndP);drawing=tEndP.id;sel=new Set([tEndP.id]);selNode={pid:tEndP.id,idx:tEndP.nodes.length-1}}
+        else{const np=newPath([{x:tx,y:ty,ix:tx,iy:ty,ox:tx,oy:ty,t:curv?'auto':'corner'}],false);drawing=np.id;sel=new Set([np.id]);selNode={pid:np.id,idx:0}}
         invalidate();syncPanel();return}
-      return}
+      if(!drawing)return}
     /* 单击点=选中并拖动（续画请按 Alt） */
     const ha=hitAnchor(pt,drawing?editable():[...editable(),...S.paths.filter(q=>q.visible&&!sel.has(q.id))]);
     if(ha){sel=new Set([ha.p.id]);selNode={pid:ha.p.id,idx:ha.i};selNodes=new Set([selNode.pid+'|'+selNode.idx]);
