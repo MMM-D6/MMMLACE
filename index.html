@@ -998,7 +998,7 @@ function wallMask(){const sc=scene();const sv=(typeof stampVer!=='undefined')?st
   if(S.mode==='piece'&&activeLoops()){x.lineWidth=Math.max(res*2.2,.3);for(const loop of activeLoops()){x.beginPath();loop.forEach((q,i)=>i?x.lineTo(q.x,q.y):x.moveTo(q.x,q.y));x.closePath();x.stroke()}}
   /* PNG 素材的 alpha 轮廓也当作墙，这样素材和手画线之间能围出可填充的区域 */
   if(S.mode!=='piece')for(const st of(S.stamps||[])){const im=stampImgs[st.id];if(!im||!im.complete||!im.width)continue;const sh=stampH(st),bb={x1:st.x-sh,y1:st.y-sh,x2:st.x+st.w+sh,y2:st.y+sh+sh};
-    for(const[dx,dy]of offsetsFor(bb,0,0,W,H)){x.save();x.translate(st.x+dx+st.w/2,st.y+dy+sh/2);if(st.rot)x.rotate(st.rot*Math.PI/180);x.drawImage(im,-st.w/2,-sh/2,st.w,sh);x.restore();}}
+    for(const[dx,dy]of offsetsFor(bb,0,0,W,H)){x.save();x.translate(st.x+dx+st.w/2,st.y+dy+sh/2);if(st.rot)x.rotate(st.rot*Math.PI/180);if(st.fh||st.fv)x.scale(st.fh?-1:1,st.fv?-1:1);x.drawImage(im,-st.w/2,-sh/2,st.w,sh);x.restore();}}
   const d=x.getImageData(0,0,gx,gy).data,walls=new Uint8Array(gx*gy);for(let i=0;i<walls.length;i++)walls[i]=d[i*4+3]>60?1:0;
   Object.assign(maskC,{key:mkey,walls,gx,gy,res});return maskC}
 /* 从种子点漫水填充（单元首尾相接，半错位和砖块式按错开的方式接） */
@@ -1811,7 +1811,13 @@ window.addEventListener('blur',hideCtx);window.addEventListener('scroll',hideCtx
 function closeOpenSel(){if(!sel.size)return;hist();for(const p of targets())if(p.nodes.length>2||p.closed)p.closed=!p.closed;invalidate();syncPanel()}
 function delSelPaths(){selNode=null;selNodes.clear();const t=tool;tool='select';deleteSel();tool=t}
 cv.addEventListener('contextmenu',e=>{e.preventDefault();const pen=(tool==='pen'||tool==='curv'||tool==='direct');let items=[];
-  if(pen&&drawing){const p=getPath(drawing);items=[
+  const _pt=toMM(e),_hs=(!pen)?hitStamp(_pt):null;
+  if(_hs){selStamp=_hs.id;sel.clear();selNode=null;syncPanel();schedule();items=[
+    [L('左右翻转 Flip H','Flip horizontal'),()=>flipStamp(_hs.id,'h')],
+    [L('上下翻转 Flip V','Flip vertical'),()=>flipStamp(_hs.id,'v')],
+    [L('复制 Duplicate','Duplicate'),()=>dupStamp(_hs.id)],
+    [L('删除 Delete','Delete'),()=>delStamp(_hs.id)]];}
+  else if(pen&&drawing){const p=getPath(drawing);items=[
     [L('完成这条线 Finish','Finish line'),()=>finishDrawing(false)],
     [L('闭合并完成 Close & finish','Close & finish'),()=>{if(p&&p.nodes.length>2){hist();p.closed=true}finishDrawing(false)}]];}
   else if(pen&&selNodes.size){items=[
@@ -2120,7 +2126,9 @@ function drawRef(){if(!refImg||!S.ref.show)return;const h=S.ref.w*refImg.height/
 let stampImgs={},selStamp=null;
 const getStamp=id=>(S.stamps||[]).find(s=>s.id===id);
 function stampH(st){const im=stampImgs[st.id];return st.w*((im&&im.width)?im.height/im.width:(st.ar?1/st.ar:1))}
-function loadStamps(){stampImgs={};for(const st of(S.stamps||[])){const im=new Image();im.onload=()=>{st.ar=im.width/im.height;stampVer++;schedule()};im.src=st.src;stampImgs[st.id]=im}stampVer++}
+function loadStamps(){stampImgs={};const bySrc=new Map();/* 相同图片只解码一份，多个素材共享，省大量图片/显存 */
+  for(const st of(S.stamps||[])){let im=bySrc.get(st.src);if(!im){im=new Image();bySrc.set(st.src,im);im.addEventListener('load',()=>{stampVer++;schedule()},{once:true});im.src=st.src}stampImgs[st.id]=im;const set=()=>{st.ar=im.width/im.height};if(im.complete&&im.width)set();else im.addEventListener('load',set,{once:true})}
+  stampVer++}
 /* 读 PNG 里写入的物理尺寸 pHYs（我们自己导出的资产带），换算出真实毫米宽 */
 function readPhysW(buf,wpx){try{const u=new Uint8Array(buf);let p=8;while(p+12<=u.length){const len=(u[p]<<24|u[p+1]<<16|u[p+2]<<8|u[p+3])>>>0,t=String.fromCharCode(u[p+4],u[p+5],u[p+6],u[p+7]);if(t==='pHYs'){const ppx=(u[p+8]<<24|u[p+9]<<16|u[p+10]<<8|u[p+11])>>>0,unit=u[p+16];if(unit===1&&ppx>0&&wpx>0)return wpx/ppx*1000}if(t==='IDAT'||t==='IEND')break;p+=12+len}}catch(e){}return 0}
 function addStamp(dataURL,physW){hist();const id=uid(),st={id,src:dataURL,x:0,y:0,w:physW||Math.min(S.W,S.H)/2.2};S.stamps.push(st);stampVer++;
@@ -2138,9 +2146,11 @@ async function optimizeStamps(){const list=S.stamps||[];if(!list.length){toast(L
   loadStamps();stampVer++;invalidate();autosave();
   toast(L(`素材已压缩：${(before/1048576).toFixed(1)} MB → ${(after/1048576).toFixed(1)} MB`,`Assets shrunk: ${(before/1048576).toFixed(1)} MB → ${(after/1048576).toFixed(1)} MB`))}
 function delStamp(id){hist();S.stamps=S.stamps.filter(s=>s.id!==id);delete stampImgs[id];if(selStamp===id)selStamp=null;stampVer++;schedule();syncPanel();autosave()}
+function flipStamp(id,ax){const st=getStamp(id);if(!st)return;hist();if(ax==='h')st.fh=!st.fh;else st.fv=!st.fv;stampVer++;invalidate();syncPanel();autosave()}
+function dupStamp(id){const st=getStamp(id);if(!st)return;hist();const c=Object.assign({},st);c.id=uid();const off=Math.min(S.W,S.H)*0.06;c.x=st.x+off;c.y=st.y+off;S.stamps.push(c);stampImgs[c.id]=stampImgs[st.id];selStamp=c.id;stampVer++;invalidate();syncPanel();autosave()}
 function hitStamp(pt){for(let i=S.stamps.length-1;i>=0;i--){const st=S.stamps[i],h=stampH(st),cx=st.x+st.w/2,cy=st.y+h/2;let dx=pt.x-cx,dy=pt.y-cy;if(st.rot){const a=-st.rot*Math.PI/180,c=Math.cos(a),si=Math.sin(a),rx=dx*c-dy*si,ry=dx*si+dy*c;dx=rx;dy=ry;}if(Math.abs(dx)<=st.w/2&&Math.abs(dy)<=h/2)return st}return null}
 function drawStamps(){const list=S.stamps||[];if(!list.length)return;ctx.globalAlpha=1;
-  const one=(st,dx,dy)=>{const im=stampImgs[st.id];if(!im||!im.complete||!im.width)return;const hh=stampH(st),w2=st.w*V.s/2,h2=hh*V.s/2;ctx.save();ctx.translate(sX(st.x+st.w/2+dx),sY(st.y+hh/2+dy));if(st.rot)ctx.rotate(st.rot*Math.PI/180);ctx.drawImage(im,-w2,-h2,w2*2,h2*2);ctx.restore();};
+  const one=(st,dx,dy)=>{const im=stampImgs[st.id];if(!im||!im.complete||!im.width)return;const hh=stampH(st),w2=st.w*V.s/2,h2=hh*V.s/2;ctx.save();ctx.translate(sX(st.x+st.w/2+dx),sY(st.y+hh/2+dy));if(st.rot)ctx.rotate(st.rot*Math.PI/180);if(st.fh||st.fv)ctx.scale(st.fh?-1:1,st.fv?-1:1);ctx.drawImage(im,-w2,-h2,w2*2,h2*2);ctx.restore();};
   const w=cv.width/dpr,h=cv.height/dpr,vx0=-V.ox/V.s,vy0=-V.oy/V.s,vx1=(w-V.ox)/V.s,vy1=(h-V.oy)/V.s;
   if(S.mode==='piece'){for(const st of list){const hh=stampH(st);if(st.x+st.w<vx0||st.x>vx1||st.y+hh<vy0||st.y>vy1)continue;one(st,0,0)}return;}
   const W=S.W,H=S.H;let i0=Math.floor(vx0/W)-1,i1=Math.ceil(vx1/W)+1,j0=Math.floor(vy0/H)-1,j1=Math.ceil(vy1/H)+1;if(S.mode==='border')j0=j1=0;
@@ -2171,7 +2181,7 @@ function rebuildStampTile(ppm){const list=S.stamps||[];if(!list.length||S.mode==
   const pw=Math.max(1,Math.min(4096,Math.round(S.W*ppm))),ph=Math.max(1,Math.min(4096,Math.round(S.H*ppm))),k=pw/S.W;
   const c=mkCanvas(pw,ph),x=c.getContext('2d');x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';
   const offs=[];for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){if(S.mode==='border'&&j!==0)continue;offs.push(latOff(i,j));}
-  for(const st of list){const im=stampImgs[st.id];if(!im||!im.complete||!im.width)continue;const sh=stampH(st);for(const[dx,dy]of offs){x.save();x.translate((st.x+dx+st.w/2)*k,(st.y+dy+sh/2)*k);if(st.rot)x.rotate(st.rot*Math.PI/180);x.drawImage(im,-st.w*k/2,-sh*k/2,st.w*k,sh*k);x.restore();}}
+  for(const st of list){const im=stampImgs[st.id];if(!im||!im.complete||!im.width)continue;const sh=stampH(st);for(const[dx,dy]of offs){x.save();x.translate((st.x+dx+st.w/2)*k,(st.y+dy+sh/2)*k);if(st.rot)x.rotate(st.rot*Math.PI/180);if(st.fh||st.fv)x.scale(st.fh?-1:1,st.fv?-1:1);x.drawImage(im,-st.w*k/2,-sh*k/2,st.w*k,sh*k);x.restore();}}
   stampTile=c;stampTilePPM=ppm;stampTileV=stampVer;}
 function drawStampsTiled(){const list=S.stamps||[];if(!list.length){stampTile=null;return;}
   const ppm=tilePPM||Math.max(1,V.s);
@@ -2188,7 +2198,7 @@ function bakeStampRelief(normC,heightC,rw,rh,list){if(!list||!list.length||!norm
   const hc=mkCanvas(w,h),hx=hc.getContext('2d');hx.fillStyle='#000';hx.fillRect(0,0,w,h);const tmp=mkCanvas(1,1),tx=tmp.getContext('2d');
   for(const st of list){const im=stampImgs[st.id];if(!im||!im.complete||!im.width)continue;const sh=stampH(st),bw=Math.max(1,Math.round(st.w*sx)),bh=Math.max(1,Math.round(sh*sy));
     tmp.width=bw;tmp.height=bh;tx.clearRect(0,0,bw,bh);tx.drawImage(im,0,0,bw,bh);const id=tx.getImageData(0,0,bw,bh),d=id.data;for(let p=0;p<d.length;p+=4){const a=d[p+3];d[p]=d[p+1]=d[p+2]=a;d[p+3]=255}tx.putImageData(id,0,0);
-    for(const[dx,dy]of offs){hx.save();hx.globalCompositeOperation='lighten';hx.translate((st.x+dx+st.w/2)*sx,(st.y+dy+sh/2)*sy);if(st.rot)hx.rotate(st.rot*Math.PI/180);hx.drawImage(tmp,-bw/2,-bh/2);hx.restore();}}
+    for(const[dx,dy]of offs){hx.save();hx.globalCompositeOperation='lighten';hx.translate((st.x+dx+st.w/2)*sx,(st.y+dy+sh/2)*sy);if(st.rot)hx.rotate(st.rot*Math.PI/180);if(st.fh||st.fv)hx.scale(st.fh?-1:1,st.fv?-1:1);hx.drawImage(tmp,-bw/2,-bh/2);hx.restore();}}
   /* 高度=线稿 alpha + 轻微圆边：保留每根线痕；法线方向对齐手画蕾丝（凸起，不是凹陷） */
   const rad=Math.max(1,Math.round(Math.min(w,h)/300));const hb=mkCanvas(w,h),hbx=hb.getContext('2d');hbx.filter='blur('+rad+'px)';hbx.drawImage(hc,0,0);hbx.filter='none';const hd=hbx.getImageData(0,0,w,h).data;
   const HL=0.5,heC=mkCanvas(w,h),hex=heC.getContext('2d'),heid=hex.createImageData(w,h),heo=heid.data;for(let p=0;p<hd.length;p+=4){const v=hd[p]*HL;heo[p]=heo[p+1]=heo[p+2]=v;heo[p+3]=255}hex.putImageData(heid,0,0);
@@ -2202,7 +2212,7 @@ function composeStamps(laceCanvas,rx,ry,rw,rh,stampsList){const list=stampsList|
   const w=laceCanvas.width,h=laceCanvas.height,sx=w/rw,sy=h/rh,out=mkCanvas(w,h),x=out.getContext('2d');x.imageSmoothingQuality='high';
   const offs=[];if(S.mode==='piece'){offs.push([0,0])}else{for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){if(S.mode==='border'&&j!==0)continue;offs.push(latOff(i,j))}}
   for(const st of list){const im=stampImgs[st.id];if(!im||!im.complete||!im.width)continue;const sh=stampH(st);
-    for(const[dx,dy]of offs){x.save();x.translate((st.x+dx+st.w/2-rx)*sx,(st.y+dy+sh/2-ry)*sy);if(st.rot)x.rotate(st.rot*Math.PI/180);x.drawImage(im,-st.w*sx/2,-sh*sy/2,st.w*sx,sh*sy);x.restore();}}
+    for(const[dx,dy]of offs){x.save();x.translate((st.x+dx+st.w/2-rx)*sx,(st.y+dy+sh/2-ry)*sy);if(st.rot)x.rotate(st.rot*Math.PI/180);if(st.fh||st.fv)x.scale(st.fh?-1:1,st.fv?-1:1);x.drawImage(im,-st.w*sx/2,-sh*sy/2,st.w*sx,sh*sy);x.restore();}}
   x.drawImage(laceCanvas,0,0);return out}
 $('#symType').addEventListener('change',e=>setSym({type:e.target.value}));
 num($('#symN'),v=>setSym({n:Math.max(2,Math.min(24,Math.round(v)))}));num($('#symCX'),v=>setSym({cx:v}));num($('#symCY'),v=>setSym({cy:v}));
