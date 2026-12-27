@@ -388,6 +388,17 @@ function mkLine(pts,closed,R=0){const P=closed?pts.concat([pts[0]]):pts;const C=
     let nx=vn[i-1].x+(vn[i].x-vn[i-1].x)*t,ny=vn[i-1].y+(vn[i].y-vn[i-1].y)*t;const l=Math.hypot(nx,ny)||1;nx/=l;ny/=l;
     const m=1/Math.max(.72,nx*sn[i].x+ny*sn[i].y);return{x,y,tx:ny,ty:-nx,nx:nx*m,ny:ny*m}}
   return{P,C,len,at}}
+function segInt(a,b,c,d){const rx=b.x-a.x,ry=b.y-a.y,sx=d.x-c.x,sy=d.y-c.y,den=rx*sy-ry*sx;if(Math.abs(den)<1e-12)return null;const t=((c.x-a.x)*sy-(c.y-a.y)*sx)/den,u=((c.x-a.x)*ry-(c.y-a.y)*rx)/den;if(t<-1e-6||t>1+1e-6||u<-1e-6||u>1+1e-6)return null;return{x:a.x+rx*t,y:a.y+ry*t};}
+function deLoop(P,closed){let guard=0;while(guard++<2000){const n=P.length;if(n<4)break;let found=null;const segN=closed?n:n-1;for(let i=0;i<segN&&!found;i++){const a=P[i],b=P[(i+1)%n];for(let j=i+2;j<segN;j++){if(closed&&i===0&&j===segN-1)continue;const c=P[j],d=P[(j+1)%n],X=segInt(a,b,c,d);if(X){found={i,j,X};break;}}}if(!found)break;const{i,j,X}=found,keep=P.slice(0,i+1);keep.push({x:X.x,y:X.y});for(let k=j+1;k<P.length;k++)keep.push(P[k]);P=keep;}return P;}
+function offsetPoly(pts,closed,d,miterLimit=2.2){let V=[];for(const p of pts){const q=V[V.length-1];if(!q||Math.hypot(p.x-q.x,p.y-q.y)>1e-6)V.push({x:p.x,y:p.y});}if(closed&&V.length>1&&Math.hypot(V[0].x-V[V.length-1].x,V[0].y-V[V.length-1].y)<1e-6)V.pop();const n=V.length;if(n<2)return V.slice();const segCount=closed?n:n-1,segN=[];for(let i=0;i<segCount;i++){const a=V[i],b=V[(i+1)%n],dx=b.x-a.x,dy=b.y-a.y,l=Math.hypot(dx,dy)||1;segN.push({x:-dy/l,y:dx/l});}const out=[];for(let i=0;i<n;i++){const hasPrev=closed||i>0,hasNext=closed||i<n-1,np=hasPrev?segN[(i-1+segCount)%segCount]:null,nn=hasNext?segN[i%segCount]:null;if(np&&nn){let bx=np.x+nn.x,by=np.y+nn.y,bl=Math.hypot(bx,by);if(bl<1e-6){out.push({x:V[i].x+nn.x*d,y:V[i].y+nn.y*d});continue;}bx/=bl;by/=bl;const cosHalf=bx*nn.x+by*nn.y,miter=1/Math.max(1e-3,cosHalf),cross=np.x*nn.y-np.y*nn.x,convex=(cross*d)<0;if(miter<=miterLimit)out.push({x:V[i].x+bx*d*miter,y:V[i].y+by*d*miter});else if(convex){out.push({x:V[i].x+np.x*d,y:V[i].y+np.y*d});out.push({x:V[i].x+nn.x*d,y:V[i].y+nn.y*d});}else out.push({x:V[i].x+bx*d*miterLimit,y:V[i].y+by*d*miterLimit});}else if(nn)out.push({x:V[i].x+nn.x*d,y:V[i].y+nn.y*d});else if(np)out.push({x:V[i].x+np.x*d,y:V[i].y+np.y*d});}return deLoop(out,closed);}
+function simplifyPts(pts,closed,eps){if(pts.length<3)return pts.slice();let P=pts.slice();if(closed&&P.length>1&&Math.hypot(P[0].x-P[P.length-1].x,P[0].y-P[P.length-1].y)<1e-6)P.pop();
+  const n=P.length;if(n<3)return P;const keep=new Uint8Array(n);keep[0]=1;keep[n-1]=1;const st=[[0,n-1]];
+  while(st.length){const [a,b]=st.pop();let md=-1,mi=-1;const ax=P[a].x,ay=P[a].y,bx=P[b].x,by=P[b].y,dx=bx-ax,dy=by-ay,ll=dx*dx+dy*dy||1;
+    for(let i=a+1;i<b;i++){let t=((P[i].x-ax)*dx+(P[i].y-ay)*dy)/ll;t=Math.max(0,Math.min(1,t));const px=ax+dx*t,py=ay+dy*t,d=Math.hypot(P[i].x-px,P[i].y-py);if(d>md){md=d;mi=i}}
+    if(md>eps&&mi>0){keep[mi]=1;st.push([a,mi],[mi,b])}}
+  const out=[];for(let i=0;i<n;i++)if(keep[i])out.push(P[i]);
+  if(closed)while(out.length>3&&Math.hypot(out[out.length-1].x-out[0].x,out[out.length-1].y-out[0].y)<eps*1.5)out.pop();
+  return out;}
 function polyArea(p){let a=0;for(let i=0;i<p.length;i++){const q=p[i],r=p[(i+1)%p.length];a+=q.x*r.y-r.x*q.y}return a/2}
 function inside(poly,x,y){let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if((a.y>y)!==(b.y>y)&&x<(b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x)c=!c}return c}
 function distSeg(px,py,ax,ay,bx,by){const dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy;let t=l?((px-ax)*dx+(py-ay)*dy)/l:0;t=Math.max(0,Math.min(1,t));return Math.hypot(px-ax-dx*t,py-ay-dy*t)}
@@ -614,22 +625,26 @@ function laceCurves(lt,ln,Y,rng){const r=Y.r,L=ln.line.len,cl=ln.closed,out=[];
   const W=(s,o,z)=>{const q=ln.line.at(cl?mod(s,L):Math.max(0,Math.min(L,s))),[nx,ny]=unitN(q);return[q.x+nx*o,q.y+ny*o,z]};
   const path=(f,step,s0=0,s1=L)=>{const P=[];for(let s=s0;s<=s1+1e-9;s+=step)P.push(f(Math.min(s,s1)));return P};
   const open=(P)=>out.push({pts:P,closed:false});
+  const _tang=s=>{const q=ln.line.at(cl?mod(s,L):Math.max(0,Math.min(L,s)));return Math.atan2(q.ty,q.tx);};
+  const turnAt=(s,w)=>{let a=_tang(s-w),b=_tang(s+w),d=Math.abs(a-b);if(d>Math.PI)d=2*Math.PI-d;return d;};
+  const railPts=()=>simplifyPts(ln.line.P.slice(0,cl?ln.line.P.length-1:ln.line.P.length),cl,Math.max(.04,r*.3));
   if(lt==='twist'){const per=r*7,st=Math.min(r*.5,per/14);
     for(let k=0;k<2;k++)open(path(s=>{const a=s/per*6.2832+k*Math.PI;return W(s,r*1.05*Math.cos(a),r*(1.45+.95*Math.sin(a)))},st))}
   else if(lt==='plait'){const per=r*12,st=Math.min(r*.5,per/16);
     for(let k=0;k<4;k++)open(path(s=>{const a=s/per*6.2832+k*Math.PI/2;return W(s,r*2.1*Math.sin(a),r*(1.7+1.1*Math.sin(2*a+.8)))},st))}
   else if(lt==='cordonnet'||lt==='bar'){const big=lt==='cordonnet',core=big?[-.95,0,.95]:[0],hw=big?1.9:1.2,pitch=r*1.9;
-    for(const o of core)open(path(s=>W(s,o*r,r*1.05),r*.6));
-    const n=Math.max(1,Math.floor(L/pitch));
-    for(let i=0;i<n;i++){const s=(i+.5)*L/n;open(catmull([W(s,-hw*r,.5*r),W(s+.05*r,-(hw-.7)*r,2.4*r),W(s+.3*r,.2*r,2.95*r),W(s+.5*r,(hw-.4)*r,2.5*r),W(s+.75*r,hw*r,1.7*r),W(s+1.3*r,(hw+.15)*r,1.6*r)],4))}
-    open(path(s=>W(s,(hw+.35)*r,1.55*r+.18*r*Math.sin(s/(L/n)*6.2832)),r*.4))}
+    /* 核心轨道走稳健偏移脉络（等宽、尖角 miter 不过冲）；横绕针与外缘线在急弯处停掉（真实转角：停针让线转过去） */
+    const _cp=railPts();for(const o of core)out.push({pts:offsetPoly(_cp,cl,o*r).map(q=>[q.x,q.y,r*1.05]),closed:cl});
+    const n=Math.max(1,Math.floor(L/pitch)),wz=r*1.3;
+    for(let i=0;i<n;i++){const s=(i+.5)*L/n;if(turnAt(s,wz)>.38)continue;open(catmull([W(s,-hw*r,.5*r),W(s+.05*r,-(hw-.7)*r,2.4*r),W(s+.3*r,.2*r,2.95*r),W(s+.5*r,(hw-.4)*r,2.5*r),W(s+.75*r,hw*r,1.7*r),W(s+1.3*r,(hw+.15)*r,1.6*r)],4))}
+    {let P=[];for(let s=0;s<=L+1e-9;s+=r*.4){const ss=Math.min(s,L);if(turnAt(ss,wz)>.38){if(P.length>1)open(P);P=[];continue}P.push(W(ss,(hw+.35)*r,1.55*r+.18*r*Math.sin(s/(L/n)*6.2832)))}if(P.length>1)open(P)}}
   else if(lt==='tatting'){open(path(s=>W(s,0,r*1.05),r*.6));const pitch=r*2.4,n=Math.max(1,Math.floor(L/pitch));
     for(let i=0;i<n;i++){const s=(i+.5)*L/n;
       for(const h of[-.45,.45])open(catmull([W(s+h*r-.4*r,-.2*r,.6*r),W(s+h*r-.3*r,1.1*r,2.3*r),W(s+h*r+.2*r,1.6*r,2.0*r),W(s+h*r+.4*r,.6*r,2.4*r),W(s+h*r+.5*r,-.5*r,.7*r)],4));
       if(i%5===4){const P=[];for(let k=0;k<=14;k++){const a=k/14*Math.PI;P.push(W(s+Math.cos(a)*r*1.3,1.6*r+Math.sin(a)*r*2.8,1.9*r))}open(P)}}}
   else if(lt==='tape'){const tw=Math.max(r*9,2.4),nw=Math.max(5,Math.round(tw/(r*2.05))),sp=tw/nw,pitch=r*2.1,n=Math.max(2,Math.floor(L/pitch));
     for(let k=0;k<nw;k++){const o=-tw/2+(k+.5)*sp;open(path(s=>{const ph=s/(L/n)*Math.PI+k*Math.PI;return W(s,o,r*(1.5+.55*Math.cos(ph)))},r*.5))}
-    const P=[];for(let i=0;i<n;i++){const s=(i+.5)*L/n,dir=i%2?-1:1;for(let k=0;k<nw;k++){const kk=dir>0?k:nw-1-k,o=-tw/2+(kk+.5)*sp;P.push(W(s,o,r*(1.5-.95*Math.cos(i*Math.PI+kk*Math.PI))))}
+    const P=[];for(let i=0;i<n;i++){const s=(i+.5)*L/n,dir=i%2?-1:1;if(turnAt(s,r*1.5)>.38)continue;for(let k=0;k<nw;k++){const kk=dir>0?k:nw-1-k,o=-tw/2+(kk+.5)*sp;P.push(W(s,o,r*(1.5-.95*Math.cos(i*Math.PI+kk*Math.PI))))}
       P.push(W(s+(L/n)*.5,dir*(tw/2+r*.9),r*1.4))}open(catmull(P,3))}
   else if(SHELLS[lt])out.push(...shellCurves(SHELLS[lt],ln,r,cl));
   else if(lt==='arches'){const span=stitchW()*3,n=Math.max(1,Math.round(L/span)),sg=ln.sg,hgt=span*.55;
@@ -897,12 +912,14 @@ function addRoundRaw(p,lt,dir){const e=extentOf(p),r=yarnOf(p).r,gap=r*.5,F=outF
   if(stitch&&R&&(R.kind==='chain'||R.kind==='row')){if(R.lt==='ch'||R.lt==='cord')into=true;else if(R.kind==='row'){const b=getPath(R.base);into=!b||baseSide(p,b)===-dir}else into=(R.flip?-1:1)===dir}
   const hNew=stitch?stH(lt):(CENTRED.has(lt)?patternH({row:{lt,kind:'lace'},yarn:p.yarn,thick:p.thick,ss:p.ss}):0);
   let d=(dir>0?e.out:e.in)+gap+(into?hNew:(CENTRED.has(lt)?hNew:0));if(into&&(R.lt==='ch'||R.lt==='cord'))d=(R.lt==='cord'?e.out:r*.6)+hNew;
-  /* 采样前把尖角按偏移距离做小圆角：内圈在尖端平滑收弧，不甩刺/不自交打结（外圈包芯线不受影响） */
-  const _sN=softenCorners(p.nodes,p.closed,d*1.35),_Fs=(_sN===p.nodes)?F:outFrame(Object.assign({},p,{nodes:_sN})),_Ls=_Fs.L;
-  const m=Math.max(p.closed?12:4,Math.min(80,Math.round(_Ls/(gaugeOf().hk*2)))),nodes=[];
-  for(let i=0;i<(p.closed?m:m+1);i++){const q=_Fs.at(i*_Ls/m),x=q.x+q.nx*d*dir,y=q.y+q.ny*d*dir;nodes.push({x,y,ix:x,iy:y,ox:x,oy:y,t:'auto'})}
-  /* 保险：删掉偏移在极窄尖角处自交反折的点 */
-  if(nodes.length>3){const kept=[];const N=nodes.length;for(let i=0;i<N;i++){const a=kept[kept.length-1]||nodes[(i-1+N)%N],b=nodes[i],c=nodes[(i+1)%N];const v1x=b.x-a.x,v1y=b.y-a.y,v2x=c.x-b.x,v2y=c.y-b.y,l1=Math.hypot(v1x,v1y)||1,l2=Math.hypot(v2x,v2y)||1;if((v1x*v2x+v1y*v2y)/(l1*l2)<-0.35){if(!p.closed&&(i===0||i===N-1)){kept.push(b);continue}continue}kept.push(b)}if(kept.length>=(p.closed?6:3))nodes.length=0,nodes.push(...kept)}
+  /* 用稳健偏移轨道生成这一圈（miter+斜切+去自交，尖角不甄刺、窄处自动收口） */
+  const _base=simplifyPts(flattenNodes(p.nodes,p.closed,.25),p.closed,Math.max(.2,yarnOf(p).r*.5));let _seg0=null;for(let i=1;i<_base.length;i++){const dx=_base[i].x-_base[0].x,dy=_base[i].y-_base[0].y,l=Math.hypot(dx,dy);if(l>1e-6){_seg0={x:-dy/l,y:dx/l};break}}
+  let _mag;
+  if(p.closed){const _aB=Math.abs(polyArea(_base)),_t=offsetPoly(_base,true,Math.abs(d)),_inP=Math.abs(polyArea(_t))<_aB;_mag=Math.abs(d)*(((dir<0)===_inP)?1:-1);}
+  else{const _q0=F.at(0);_mag=Math.abs(d)*((_seg0&&(_seg0.x*_q0.nx+_seg0.y*_q0.ny)>0)?1:-1)*(dir<0?-1:1);}
+  const _off=offsetPoly(_base,p.closed,_mag);
+  if(_off.length<(p.closed?3:2)){toast('里面已经没有空间再加一圈了');return null}
+  const nodes=_off.map(q=>({x:q.x,y:q.y,ix:q.x,iy:q.y,ox:q.x,oy:q.y,t:'auto'}));
   const L2=mkLine(flattenNodes(nodes,p.closed,.25),p.closed).len;if(p.closed&&L2<gaugeOf().hk*3){toast('里面已经没有空间再加一圈了');return null}
   const lv=(p.row?.lv||1)+1,np=newPath(nodes,p.closed,{name:`第 ${lv} 圈 · ${LT[lt].zh}`,color:p.color,sheen:p.sheen,yarn:p.yarn,thick:p.thick,ss:p.ss,sym:clone(p.sym)});
   if(into){const n=geom(p).copies[0]?.tops.length||0,cnt=p.closed?Math.max(3,Math.round(L2/stitchW())):Math.max(1,n);np.row={kind:'row',lt,base:p.id,lv,st:Array.from({length:cnt},()=>({t:lt}))}}
@@ -1194,6 +1211,15 @@ function fillDomain(f,R,Y){const W=S.W,H=S.H,M=R.M,inside0=regionInside(R);
       if(!hit)return null;const q=nearestStruct(hit,Math.max(M.res*6,Y.r*8,.6)),[lx,ly]=toL(hit.x,hit.y);
       const T=q?{x:q.tx*ca+q.ty*sa,y:-q.tx*sa+q.ty*ca}:{x:-(dir?dir.y:0),y:dir?dir.x:1};return{x:lx,y:ly,T}},
     dist:(a,b)=>{let best=Infinity;for(const[dx,dy]of copies)best=Math.min(best,Math.hypot(a.x-b.x-dx,a.y-b.y-dy));return best}}}
+function clipToRegion(pts,closed,inReg){const res=[];if(!pts||pts.length<2)return res;const P=closed?pts.concat([pts[0]]):pts;
+  const cross=(a,b)=>{let lo=0,hi=1;for(let it=0;it<20;it++){const m=(lo+hi)/2,x=a[0]+(b[0]-a[0])*m,y=a[1]+(b[1]-a[1])*m;if(inReg(x,y))lo=m;else hi=m;}const z0=a[2]!=null?a[2]:1,z1=b[2]!=null?b[2]:z0;return[a[0]+(b[0]-a[0])*lo,a[1]+(b[1]-a[1])*lo,z0+(z1-z0)*lo];};
+  let cur=[],prevIn=inReg(P[0][0],P[0][1]);if(prevIn)cur.push(P[0]);
+  for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i],bi=inReg(b[0],b[1]);
+    if(prevIn&&bi)cur.push(b);
+    else if(prevIn&&!bi){cur.push(cross(a,b));if(cur.length>1)res.push({pts:cur,closed:false});cur=[];}
+    else if(!prevIn&&bi){cur=[cross(b,a),b];}
+    prevIn=bi;}
+  if(cur.length>1)res.push({pts:cur,closed:false});return res;}
 function fillGeom(f){const sc=scene(),key=JSON.stringify([f,S.gauge])+'|'+sc.key;let g=fillCache.get(f.id);if(g&&g.key===key)return g;
   if(g&&interacting&&drag)return g;/* 拖动时先用旧的，松手再算 */
   const prims=[],Y=yarnOf(f),R=regionOf(f);let bars=[],capped=0;
@@ -1210,8 +1236,9 @@ function fillGeom(f){const sc=scene(),key=JSON.stringify([f,S.gauge])+'|'+sc.key
     if(D.ang||D.A){const rp=(x,y)=>D.toW(x,y);for(const c of res.curves)for(const q of c.pts){const[a,b]=rp(q[0],q[1]);q[0]=a;q[1]=b}
       for(const b of res.bars){if(b.a){[b.a.x,b.a.y]=rp(b.a.x,b.a.y);[b.b.x,b.b.y]=rp(b.b.x,b.b.y)}if(b.ring){const[x,y]=rp(b.ring.x,b.ring.y);b.ring.x=x;b.ring.y=y}}}
     /* 最后把伸出区域的线去掉（狗牙、小结、圆环这类整块的东西在很小的区域里容易伸出去） */
-    const near=regionNear(R);res.curves=res.curves.filter(c=>{let out=0;for(const q of c.pts)if(!near(q[0],q[1]))out++;return out<=c.pts.length*.2});
-    bars=res.bars;for(const c of res.curves)polyPrims(prims,c.pts,Y,rng(),c.closed)}
+    const near=regionNear(R);bars=res.bars;
+    /* 区域裁剪：每条填充线只留区域内的段（边界二分截断），彻底消除溢出 */
+    for(const c of res.curves){const col=rng(),subs=clipToRegion(c.pts,c.closed,near);for(const sub of subs)polyPrims(prims,sub.pts,Y,col,false)}}
   let bx1=Infinity,by1=Infinity,bx2=-Infinity,by2=-Infinity;for(const q of prims){bx1=Math.min(bx1,q.x0-q.r,q.x1-q.r);by1=Math.min(by1,q.y0-q.r,q.y1-q.r);bx2=Math.max(bx2,q.x0+q.r,q.x1+q.r);by2=Math.max(by2,q.y0+q.r,q.y1+q.r)}
   g={key,prims,bars,capped,bbox:isFinite(bx1)?{x1:bx1,y1:by1,x2:bx2,y2:by2}:null,n:R.n,open:R.open};fillCache.set(f.id,g);return g}
 /* 自定义单元：把一组线（带各自的做法）当成一个小图案，按网格铺进区域；完整落在区域里的才放 */
