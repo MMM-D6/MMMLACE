@@ -185,6 +185,7 @@ body.en .secnav-btn small{font-size:8px;color:var(--mu);font-weight:400}
     <div class="row"><span class="l">线形 Width profile</span><select id="stProf" title="像 Illustrator 的宽度配置：沿线从粗到细、两端细或一端细">
       <option value="uniform">均匀 Uniform</option><option value="thinEnd">末端渐细 Thick→thin</option><option value="thinStart">起端渐细 Thin→thick</option>
       <option value="thinBoth">两端细 Thin ends</option><option value="thinMid">中间细 Thin middle</option></select></div>
+    <div class="row r-prof"><span class="l">收细长度 Taper</span><input type="range" id="stProfZ" min="0.08" max="0.5" step="0.02" title="两端细 / 中间细：收细占的长度比例（越大收得越长）"></div>
     <div class="row"><span class="l">加一圈的花样 Round</span><select id="roundLt"></select></div>
     <div class="row"><button id="btnRoundOut" class="primary" style="flex:1">向外加一圈 Add outside</button><button id="btnRoundIn" style="flex:1">向内加一圈 Add inside</button></div>
     <div class="note">选中一条线（闭合的最好），选一种花样，往外或往里加一圈；新的一圈会被选中，接着点就能一圈圈加下去，每圈可以换不同的花样。短针、中长针、长针、长长针会真的钩进上一圈，针数自动加减。<b>想只加一段：</b>先用钢笔/直接选择按住 Shift 选中这段上连续的几个点，再点加一圈，就只沿这一段加。</div>
@@ -233,6 +234,8 @@ body.en .secnav-btn small{font-size:8px;color:var(--mu);font-weight:400}
     <div id="stampGrid" class="libgrid"></div>
     <div class="row r-stamp"><span class="l">宽度 Width mm</span><input type="number" id="stampW" min="1" step="1"><button id="stampDel">删除 Delete</button></div>
     <div class="row r-stamp"><span class="l">旋转 Rotate °</span><input type="number" id="stampRot" step="5"><button id="stampRot0">归零 Reset</button></div>
+    <div class="row"><button id="assetImport" style="flex:1">导入资产文件(可编辑) Import asset</button></div>
+    <input type="file" id="assetIn" accept=".json,application/json" hidden>
     <input type="file" id="stampIn" accept="image/png,image/*" multiple hidden>
   </div></details>
 
@@ -341,7 +344,7 @@ function migrate(o){const d=defState();const r=Object.assign(d,o);delete r.net;r
   r.sym=Object.assign(defState().sym,o.sym||{});r.style=Object.assign(defState().style,{color:(o.style&&o.style.color)||d.style.color},o.v>=4?o.style:{});r.fills=o.fills||[];r.pieces=o.pieces||[];r.pieceActive=o.pieceActive||0;r.pieceDocs=o.pieceDocs||{};r.unitDoc=o.unitDoc||null;r.stamps=o.stamps||[];if((o.v||0)<5){if(r.gauge.thread==.5&&r.gauge.hook==1)r.gauge={thread:.3,hook:.75};for(const f of r.fills)delete f.cell}r.ref=Object.assign(defState().ref,o.ref||{});delete r.refData;
   /* 旧版本的线条（刺绣线迹）转成起针锁针，针数跟着长度走 */
   r.paths=(o.paths||[]).map(p=>{const q={id:p.id,name:p.name,nodes:p.nodes,closed:!!p.closed,visible:p.visible!==false,sym:p.sym||{type:'none',n:6,cx:r.W/2,cy:r.H/2},color:p.color||r.style.color,sheen:p.sheen??.4,
-    row:p.row||{kind:'chain',auto:true,st:[],lv:1},yarn:p.yarn||'mercer',thick:p.thick||1};if(p.ss!=null)q.ss=p.ss;if(p.vary!=null)q.vary=p.vary;if(p.prof)q.prof=p.prof;if(q.row&&!q.row.lt)q.row.lt=q.row.kind==='ring'?'ring':q.row.kind==='row'?(q.row.st[0]?.t||'sc'):'ch';if(q.row&&q.row.kind==='guide')q.row=null;if(p.g)q.g=p.g;q.nodes.forEach(n=>{if(!n.t)n.t=inferT(n);delete n.w});return q});return r}
+    row:p.row||{kind:'chain',auto:true,st:[],lv:1},yarn:p.yarn||'mercer',thick:p.thick||1};if(p.ss!=null)q.ss=p.ss;if(p.vary!=null)q.vary=p.vary;if(p.prof)q.prof=p.prof;if(p.profZ!=null)q.profZ=p.profZ;if(q.row&&!q.row.lt)q.row.lt=q.row.kind==='ring'?'ring':q.row.kind==='row'?(q.row.st[0]?.t||'sc'):'ch';if(q.row&&q.row.kind==='guide')q.row=null;if(p.g)q.g=p.g;q.nodes.forEach(n=>{if(!n.t)n.t=inferT(n);delete n.w});return q});return r}
 
 /* ============ 历史 ============ */
 let undoS=[],redoS=[],lastPush=0;
@@ -845,15 +848,15 @@ function line_tangent(DD,x,y,sp){const{D,gx,gy,res}=DD,i=Math.max(1,Math.min(gx-
 
 const geoCache=new Map();
 function geom(p,depth=0){return withSS(p.ss,()=>geomRaw(p,depth))}
-function widthProfile(prof,t){const lo=0.16;switch(prof){
+function widthProfile(prof,t,z){const lo=0.16;z=z>0?z:0.3;const ramp=e=>{let x=Math.min(1,Math.max(0,e)/z);return x*x*(3-2*x)};switch(prof){
   case'thinEnd':return 1-(1-lo)*t;
   case'thinStart':return lo+(1-lo)*t;
-  case'thinBoth':return lo+(1-lo)*Math.sin(Math.PI*t);
-  case'thinMid':return 1-(1-lo)*Math.sin(Math.PI*t);
+  case'thinBoth':return lo+(1-lo)*ramp(Math.min(t,1-t));
+  case'thinMid':return lo+(1-lo)*ramp(Math.abs(t-0.5));
   default:return 1;}}
 function geomRaw(p,depth=0){const R=p.row,base=R&&R.kind==='row'&&R.base?getPath(R.base):null;
   const bg=base&&base!==p&&depth<64?geom(base,depth+1):null;
-  const sc=scene(),key=p.id+'|'+(p.yarn||'')+'|'+(p.thick||1)+'|'+(p.ss||1)+'|'+(p.vary||0)+'|'+(p.prof||'')+'|'+(p.g||'')+'|'+(p.row?JSON.stringify(p.row):'0')+'|'+(sc.localSig.get(p.id)||0)+'|'+sc.gkey+'|'+(bg?bg.key:'');let g=geoCache.get(p.id);if(g&&g.key===key)return g;
+  const sc=scene(),key=p.id+'|'+(p.yarn||'')+'|'+(p.thick||1)+'|'+(p.ss||1)+'|'+(p.vary||0)+'|'+(p.prof||'')+'|'+(p.profZ||'')+'|'+(p.g||'')+'|'+(p.row?JSON.stringify(p.row):'0')+'|'+(sc.localSig.get(p.id)||0)+'|'+sc.gkey+'|'+(bg?bg.key:'');let g=geoCache.get(p.id);if(g&&g.key===key)return g;
   const prims=[],copies=[],Y=yarnOf(p),r=Y.r,gg={r},mats=symMats(p.sym);
   mats.forEach((m,mi)=>{const cp={tops:[],anch:[],ctr:[],ring:null,w:0};copies.push(cp);if(!R||R.lt==='none'||p.nodes.length<2)return;
     const nodes=xfNodes(m,p.nodes),pts=flattenNodes(nodes,p.closed,.25);if(pts.length<2)return;const line0=mkLine(pts,p.closed),L=line0.len;if(L<1e-6)return;
@@ -890,7 +893,7 @@ function geomRaw(p,depth=0){const R=p.row,base=R&&R.kind==='row'&&R.base?getPath
       const waves=Math.max(1.5,L/(stitchW()*7));
       for(const q of prims){const mx=(q.x0+q.x1)/2,my=(q.y0+q.y1)/2;let bd=1e18,bt=0;for(let k=0;k<SS;k++){const dx=samp[k*3]-mx,dy=samp[k*3+1]-my,d=dx*dx+dy*dy;if(d<bd){bd=d;bt=samp[k*3+2]}}
         let f=1;if(vary>0){f=1+vary*0.33*Math.sin(bt*6.2832*waves);if(!p.closed){const e=Math.min(bt,1-bt);f*=0.4+0.6*Math.min(1,e/0.1)}}
-        if(prof!=='uniform')f*=widthProfile(prof,bt);q.r*=Math.max(0.12,f)}}});
+        if(prof!=='uniform')f*=widthProfile(prof,bt,+p.profZ||0);q.r*=Math.max(0.12,f)}}});
   let x1=Infinity,y1=Infinity,x2=-Infinity,y2=-Infinity;for(const q of prims){x1=Math.min(x1,q.x0-q.r,q.x1-q.r);y1=Math.min(y1,q.y0-q.r,q.y1-q.r);x2=Math.max(x2,q.x0+q.r,q.x1+q.r);y2=Math.max(y2,q.y0+q.r,q.y1+q.r)}
   g={key,prims,copies,bbox:isFinite(x1)?{x1,y1,x2,y2}:null};geoCache.set(p.id,g);return g}
 /* 转化：把结构线变成某种做法（针数跟着线长走，逐针改过以后才固定） */
@@ -1805,6 +1808,7 @@ cv.addEventListener('contextmenu',e=>{e.preventDefault();const pen=(tool==='pen'
     [L('删除这些点 Delete points','Delete points'),()=>deleteSelNodes()]];}
   else if(sel.size){items=[
     [L('导出为资产 (PNG) Export as asset','Export as asset (PNG)'),()=>exportSelAsset()],
+    [L('导出为资产文件 (可编辑) Export editable','Export editable asset (file)'),()=>exportSelFile()],
     [L('存入素材库 Save to library','Save to library'),()=>saveToLibrary()],
     [L('复制 Duplicate','Duplicate'),()=>duplicate()],
     [L('闭合 / 断开 Close/Open','Close / open'),()=>closeOpenSel()],
@@ -1969,7 +1973,7 @@ function syncPanel(){
   {const symN=t.filter(p=>p.sym&&p.sym.type!=='none').length,grp=t.some(p=>p.g)&&tool==='select';
    $('#styleTarget').textContent=t.length?`选中 ${t.length} 条`+(symN?`（其中 ${symN} 条带对称副本，副本会一起变）`:'')+(grp?'（组合会整组选中，只改一条请用直接选择 A）':''):'新线的默认'}
   $('#gThread').value=S.gauge.thread;$('#gHook').value=S.gauge.hook;$('#stColor').value=src.color||'#f4eee2';$('#stSheen').value=src.sheen??.4;
-  $('#stYarn').value=src.yarn||'mercer';$('#stThick').value=src.thick||1;$('#stSS').value=src.ss||1;$('#stVary').value=src.vary||0;{const sp2=$('#stProf');if(sp2)sp2.value=src.prof||'uniform';}
+  $('#stYarn').value=src.yarn||'mercer';$('#stThick').value=src.thick||1;$('#stSS').value=src.ss||1;$('#stVary').value=src.vary||0;{const sp2=$('#stProf');if(sp2)sp2.value=src.prof||'uniform';const pf=src.prof||'uniform';const pz=$('#stProfZ');if(pz)pz.value=src.profZ||0.3;show('.r-prof',pf==='thinBoth'||pf==='thinMid');}
   const curLT=t.length?(t[0].row?t[0].row.lt:'none'):curLine;
   const pal=(sel,map,on)=>$$(sel+' [data-k]').forEach(b=>{b.classList.toggle('on',b.dataset.k===on);const im=b.querySelector('img');if(im&&map[b.dataset.k]&&im.src!==map[b.dataset.k])im.src=map[b.dataset.k]});
   pal('#linePal',LT_THUMB,curLT);pal('#stitchPal',ST_THUMB,curSt);
@@ -2008,7 +2012,8 @@ const num=(el,f)=>el.addEventListener('change',()=>{const v=parseFloat(el.value)
 $('#stColor').addEventListener('input',e=>setStyle('color',e.target.value));
 $('#stSheen').addEventListener('input',e=>setStyle('sheen',+e.target.value));
 $('#stVary').addEventListener('input',e=>setStyle('vary',+e.target.value));
-$('#stProf').addEventListener('change',e=>setStyle('prof',e.target.value));
+$('#stProf').addEventListener('change',e=>{setStyle('prof',e.target.value);syncPanel()});
+num($('#stProfZ'),v=>setStyle('profZ',Math.max(0.05,Math.min(0.5,v))));
 $('#stYarn').addEventListener('change',e=>{hist();const y=e.target.value,sh=YARNS[y][4];S.style.yarn=y;S.style.sheen=sh;for(const p of targets()){p.yarn=y;p.sheen=sh}invalidate();syncPanel()});
 num($('#stThick'),v=>setStyle('thick',Math.max(.05,Math.min(4,v))));
 num($('#stLoopGap'),v=>{const ts=targets().filter(p=>p.row&&p.row.lt==='loopfringe');if(!ts.length)return;hist();const g=Math.max(.4,Math.min(5,v));for(const p of ts)p.row.gap=g;invalidate();autosave()});
@@ -2189,6 +2194,8 @@ $('#pieceList').addEventListener('click',e=>{const b=e.target.closest('[data-pc]
 $$('[data-cmode]').forEach(b=>b.addEventListener('click',()=>{const m=b.dataset.cmode;canvasTab=m;if(m==='piece'){if(S.mode!=='piece'&&S.pieces&&S.pieces.length)enterPiece();}else{if(S.mode==='piece')exitPiece();}syncPanel()}));
 $('#libSave').onclick=saveToLibrary;$('#libExport').onclick=exportLibrary;$('#libImport').onclick=()=>$('#libIn').click();
 $('#libIn').onchange=e=>{const f=e.target.files[0];if(f)importLibraryFile(f);e.target.value=''};
+$('#assetImport').onclick=()=>$('#assetIn').click();
+$('#assetIn').onchange=e=>{const f=e.target.files[0];if(f)importAssetFile(f);e.target.value=''};
 $('#libGrid').addEventListener('click',e=>{const x=e.target.closest('[data-libx]');if(x){e.stopPropagation();delLibItem(x.dataset.libx);return}const it=e.target.closest('[data-lib]');if(it)insertLib(it.dataset.lib)});
 $('#libGrid').addEventListener('dblclick',e=>{const it=e.target.closest('[data-lib]');if(it)renameLibItem(it.dataset.lib)});
 $('#stampLoad').onclick=()=>$('#stampIn').click();
@@ -2506,15 +2513,26 @@ function saveToLibrary(){const d=grabSelection();if(!d){toast('先用选择工�
   const item={id:uid(),name:name||('单元 '+(LIB.length+1)),w:d.w,h:d.h,thumb:libThumb(d),data:{paths:d.paths,fills:d.fills}};
   LIB.unshift(item);libStore();renderLibrary();toast('已存入素材库')}
 /* 插入素材到画布中心（或指定点），生成新 id，选中 */
-function insertLib(id,at){const item=LIB.find(x=>x.id===id);if(!item)return;hist();
-  const cx=at?at.x:(cv.width/dpr/2-V.ox)/V.s,cy=at?at.y:(cv.height/dpr/2-V.oy)/V.s,ox=cx-item.w/2,oy=cy-item.h/2;
+function placeData(data,at){const w=data.w||0,h=data.h||0;
+  const cx=at?at.x:(cv.width/dpr/2-V.ox)/V.s,cy=at?at.y:(cv.height/dpr/2-V.oy)/V.s,ox=cx-w/2,oy=cy-h/2;
   const idmap={},ns=new Set();
-  for(const p of item.data.paths){const np=clone(p),nid=uid();idmap[p.id]=nid;np.id=nid;np.name=p.name;np.visible=true;np.nodes.forEach(n=>moveNode(n,ox,oy));if(np.sym){np.sym.cx+=ox;np.sym.cy+=oy}S.paths.push(np);ns.add(nid)}
+  for(const p of(data.paths||[])){const np=clone(p),nid=uid();idmap[p.id]=nid;np.id=nid;np.name=p.name;np.visible=true;np.nodes.forEach(n=>moveNode(n,ox,oy));if(np.sym){np.sym.cx+=ox;np.sym.cy+=oy}S.paths.push(np);ns.add(nid)}
   for(const np of S.paths)if(ns.has(np.id)&&np.row&&np.row.base)np.row.base=idmap[np.row.base]||np.row.base;
   /* 组号重映射，整组一起移动 */
   const gmap={};for(const np of S.paths)if(ns.has(np.id)&&np.g){if(!gmap[np.g])gmap[np.g]=uid();np.g=gmap[np.g]}
-  for(const f of(item.data.fills||[])){const nf=clone(f);nf.id=uid();nf.seed={x:f.seed.x+ox,y:f.seed.y+oy};nf.visible=true;S.fills.push(nf)}
+  for(const ff of(data.fills||[])){const nf=clone(ff);nf.id=uid();nf.seed={x:ff.seed.x+ox,y:ff.seed.y+oy};nf.visible=true;S.fills.push(nf)}
   sel=ns;if(typeof pickFill==='function')pickFill(null);selSt=null;setTool('select');sceneVer++;invalidate();syncPanel()}
+function insertLib(id,at){const item=LIB.find(x=>x.id===id);if(!item)return;hist();placeData({paths:item.data.paths,fills:item.data.fills,w:item.w,h:item.h},at)}
+/* 可编辑资产文件：只存选中的线+填充，重新打开可继续编辑 */
+async function saveAssetJSON(blob,suggested){const base=cleanName(suggested)||'asset';
+  if(window.showSaveFilePicker){try{const h=await window.showSaveFilePicker({id:'lace-asset-file',suggestedName:base+'.laceasset.json',types:[{description:'蕾丝资产 Lace asset',accept:{'application/json':['.json']}}]});const w=await h.createWritable();await w.write(blob);await w.close();toast(L('已导出可编辑资产','Editable asset saved'));return}catch(e){if(e.name==='AbortError')return;}}
+  const n=prompt(L('文件名 File name（下载到默认下载夹）','File name'),base);if(n===null)return;download(blob,(cleanName(n)||base)+'.laceasset.json');toast(L('已导出可编辑资产','Editable asset saved'));}
+function exportSelFile(){const d=grabSelection();if(!d){toast(L('先选中要导出的图形','Select a shape first'));return}
+  const nm=cleanName((targets()[0]||{}).name||S.name||'asset')||'asset';
+  saveAssetJSON(new Blob([JSON.stringify({type:'lace-asset',v:1,w:d.w,h:d.h,paths:d.paths,fills:d.fills})],{type:'application/json'}),nm);}
+function importAssetFile(file){const r=new FileReader();r.onload=()=>{try{const o=JSON.parse(r.result);
+    const data=o&&o.paths?{paths:o.paths,fills:o.fills||[],w:o.w||o.width||0,h:o.h||o.height||0}:(o&&o.data&&o.data.paths?{paths:o.data.paths,fills:o.data.fills||[],w:o.w||0,h:o.h||0}:null);
+    if(!data||!data.paths||!data.paths.length)throw 0;hist();placeData(data);toast(L('资产已放到画布，可继续编辑','Asset placed, editable'))}catch(e){toast(L('这个文件不是可编辑资产','Not a lace asset file'))}};r.readAsText(file)}
 function delLibItem(id){if(!confirm('从素材库删除这个单元？'))return;LIB=LIB.filter(x=>x.id!==id);libStore();renderLibrary()}
 function renameLibItem(id){const it=LIB.find(x=>x.id===id);if(!it)return;const n=prompt('改名：',it.name);if(n){it.name=n;libStore();renderLibrary()}}
 function renderLibrary(){const el=$('#libGrid');if(!el)return;
