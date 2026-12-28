@@ -2202,19 +2202,20 @@ function bakeStampRelief(normC,heightC,rw,rh,list){if(!list||!list.length||!norm
     for(const[dx,dy]of offs){hx.save();hx.globalCompositeOperation='lighten';hx.translate((st.x+dx+st.w/2)*sx,(st.y+dy+sh/2)*sy);if(st.rot)hx.rotate(st.rot*Math.PI/180);if(st.fh||st.fv)hx.scale(st.fh?-1:1,st.fv?-1:1);hx.drawImage(tmp,-bw/2,-bh/2);hx.restore();}}
   /* 高度=线稿 alpha + 轻微圆边：保留每根线痕；法线方向对齐手画蕾丝（凸起，不是凹陷） */
   const rad=Math.max(1,Math.round(Math.min(w,h)/300));const hb=mkCanvas(w,h),hbx=hb.getContext('2d');hbx.filter='blur('+rad+'px)';hbx.drawImage(hc,0,0);hbx.filter='none';const hd=hbx.getImageData(0,0,w,h).data;
-  const HL=0.5,heC=mkCanvas(w,h),hex=heC.getContext('2d'),heid=hex.createImageData(w,h),heo=heid.data;for(let p=0;p<hd.length;p+=4){const v=hd[p]*HL;heo[p]=heo[p+1]=heo[p+2]=v;heo[p+3]=255}hex.putImageData(heid,0,0);
-  {const c=heightC.getContext('2d');c.globalCompositeOperation='lighten';c.drawImage(heC,0,0);c.globalCompositeOperation='source-over';}
+  const HL=0.5,heC=mkCanvas(w,h),hex=heC.getContext('2d'),heid=hex.createImageData(w,h),heo=heid.data;for(let p=0;p<hd.length;p+=4){const v=hd[p]*HL;heo[p]=heo[p+1]=heo[p+2]=v;heo[p+3]=hd[p]/* alpha=素材覆盖度，缝隙处=0 */}hex.putImageData(heid,0,0);
+  {const c=heightC.getContext('2d');c.drawImage(heC,0,0);/* source-over：素材轮廓内用素材高度替换网底高度，缝隙透出网底 */}
   const str=(+S.exp.strength||1)*3.2,fy=S.exp.flipY?-1:1,g=(x,y)=>{x=x<0?0:x>=w?w-1:x;y=y<0?0:y>=h?h-1:y;return hd[(y*w+x)*4]/255;};
   const nC=mkCanvas(w,h),ncx=nC.getContext('2d'),nid=ncx.createImageData(w,h),no=nid.data;
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,a=hd[i*4]/255;if(a<0.04){no[i*4+3]=0;continue}const gx=(g(x+1,y)-g(x-1,y))*str,gy=(g(x,y+1)-g(x,y-1))*str*fy;let nx=-gx,ny=gy,nz=1,l=Math.hypot(nx,ny,nz)||1;no[i*4]=Math.round((nx/l*.5+.5)*255);no[i*4+1]=Math.round((ny/l*.5+.5)*255);no[i*4+2]=Math.round((nz/l*.5+.5)*255);no[i*4+3]=Math.round(Math.min(1,a*1.5)*255)}
   ncx.putImageData(nid,0,0);{const c=normC.getContext('2d');c.drawImage(nC,0,0);}}
-/* 导出时把素材合成到蕾丝下面（素材在底，钩针搭桥在上） */
+/* 导出时把素材合成在蕾丝之上（素材在表面，网底填充在下），与屏幕显示一致 */
 function composeStamps(laceCanvas,rx,ry,rw,rh,stampsList){const list=stampsList||S.stamps;if(!list||!list.length)return laceCanvas;
   const w=laceCanvas.width,h=laceCanvas.height,sx=w/rw,sy=h/rh,out=mkCanvas(w,h),x=out.getContext('2d');x.imageSmoothingQuality='high';
   const offs=[];if(S.mode==='piece'){offs.push([0,0])}else{for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){if(S.mode==='border'&&j!==0)continue;offs.push(latOff(i,j))}}
+  x.drawImage(laceCanvas,0,0);/* 先铺蕾丝（含网底填充+线），再把素材画在它之上，素材不再被盖住 */
   for(const st of list){const im=stampImgs[st.id];if(!im||!im.complete||!im.width)continue;const sh=stampH(st);
     for(const[dx,dy]of offs){x.save();x.translate((st.x+dx+st.w/2-rx)*sx,(st.y+dy+sh/2-ry)*sy);if(st.rot)x.rotate(st.rot*Math.PI/180);if(st.fh||st.fv)x.scale(st.fh?-1:1,st.fv?-1:1);x.drawImage(im,-st.w*sx/2,-sh*sy/2,st.w*sx,sh*sy);x.restore();}}
-  x.drawImage(laceCanvas,0,0);return out}
+  return out}
 $('#symType').addEventListener('change',e=>setSym({type:e.target.value}));
 num($('#symN'),v=>setSym({n:Math.max(2,Math.min(24,Math.round(v)))}));num($('#symCX'),v=>setSym({cx:v}));num($('#symCY'),v=>setSym({cy:v}));
 $('#btnSymUnit').onclick=()=>setSym({cx:S.W/2,cy:S.H/2});
