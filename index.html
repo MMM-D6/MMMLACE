@@ -660,9 +660,9 @@ function laceCurves(lt,ln,Y,rng){const r=Y.r,L=ln.line.len,cl=ln.closed,out=[];
   const _tang=s=>{const q=ln.line.at(cl?mod(s,L):Math.max(0,Math.min(L,s)));return Math.atan2(q.ty,q.tx);};
   const turnAt=(s,w)=>{let a=_tang(s-w),b=_tang(s+w),d=Math.abs(a-b);if(d>Math.PI)d=2*Math.PI-d;return d;};
   const railPts=()=>simplifyPts(ln.line.P.slice(0,cl?ln.line.P.length-1:ln.line.P.length),cl,Math.max(.04,r*.3));
-  if(lt==='twist'){const per=r*7,st=Math.min(r*.5,per/14);
+  if(lt==='twist'){const per=r*7,st=Math.min(r*1.2,per/6);
     for(let k=0;k<2;k++)open(path(s=>{const a=s/per*6.2832+k*Math.PI;return W(s,r*1.05*Math.cos(a),r*(1.45+.95*Math.sin(a)))},st))}
-  else if(lt==='plait'){const per=r*12,st=Math.min(r*.5,per/16);
+  else if(lt==='plait'){const per=r*12,st=Math.min(r*1.2,per/8);
     for(let k=0;k<4;k++)open(path(s=>{const a=s/per*6.2832+k*Math.PI/2;return W(s,r*2.1*Math.sin(a),r*(1.7+1.1*Math.sin(2*a+.8)))},st))}
   else if(lt==='cordonnet'||lt==='bar'){const big=lt==='cordonnet',core=big?[-.95,0,.95]:[0],hw=big?1.9:1.2,pitch=r*1.9;
     /* 核心轨道走稳健偏移脉络（等宽、尖角 miter 不过冲）；横绕针与外缘线在急弯处停掉（真实转角：停针让线转过去） */
@@ -1065,6 +1065,7 @@ function barCurves(P0,P1,style,r,o={}){const out=[],l=Math.hypot(P1.x-P0.x,P1.y-
     for(let i=0;i<n;i++){if(pics.includes(i)&&n>2){const q=line.at((i+.5)*l/n);out.push(...stitchCurves('picot',null,{x:q.x,y:q.y,tx,ty,nx:ty,ny:-tx},l/n,{r}));continue}out.push(loopAlong(ln,(i+.5)*l/n,.62*l/n,1.15*r,1.5*r,.2*r,1.2*r))}}
   else if(style==='twist'||style==='bar'){out.push(...laceCurves(style,ln,{r},null));
     if(o.pic){const q=line.at(l/2);out.push(...stitchCurves('picot',null,{x:q.x,y:q.y,tx,ty,nx:ty,ny:-tx},Math.max(r*4,chainLen()*.8),{r}))}}
+  else if(!zf){out.push({pts:[[P0.x,P0.y,r*1.3],[P1.x,P1.y,r*1.3]],closed:false})}/* 平直且等高的线不必细分，2 点即可：图元大减，外观不变 */
   else{const k=Math.max(2,Math.ceil(l/(r*.7))),P=[];for(let i=0;i<=k;i++){const u=i/k;P.push([P0.x+(P1.x-P0.x)*u,P0.y+(P1.y-P0.y)*u,r*1.3])}out.push({pts:P,closed:false})}
   if(zf)for(const c of out)for(const q of c.pts){const u=Math.max(0,Math.min(1,((q[0]-P0.x)*tx+(q[1]-P0.y)*ty)/l));q[2]=Math.max(r*.3,q[2]+zf(tA+(tB-tA)*u)-r*1.3)}
   return out}
@@ -1281,7 +1282,7 @@ function clipToRegion(pts,closed,inReg){const res=[];if(!pts||pts.length<2)retur
     else if(!prevIn&&bi){cur=[cross(b,a),b];}
     prevIn=bi;}
   if(cur.length>1)res.push({pts:cur,closed:false});return res;}
-function fillGeom(f){const sc=scene(),key=JSON.stringify([{...f,color:0,sheen:0},S.gauge])+'|'+sc.key+'|sv'+((typeof stampVer!=='undefined')?stampVer:0);let g=fillCache.get(f.id);if(g&&g.key===key)return g;
+function fillGeom(f){const sc=scene(),key=JSON.stringify([{...f,color:0,sheen:0},S.gauge])+'|'+sc.key+'|sv'+((typeof stampVer!=='undefined')?stampVer:0)+'|x'+(exporting?1:0);let g=fillCache.get(f.id);if(g&&g.key===key)return g;
   if(g&&interacting&&drag)return g;/* 拖动时先用旧的，松手再算 */
   const prims=[],Y=yarnOf(f),R=regionOf(f);let bars=[],capped=0;
   if(R.n&&EMB_FILL.has(f.type))withSS(f.ss,()=>embFill(f,embEnvRegion(R),Y,prims));
@@ -1292,7 +1293,7 @@ function fillGeom(f){const sc=scene(),key=JSON.stringify([{...f,color:0,sheen:0}
       if(f.cell==null&&def&&dim<def*3){f2=Object.assign({},f,{cell:+Math.max(Y.r*2.2,dim/3).toFixed(3)});D=fillDomain(f2,R,Y)}
       if(f.ss==null){const need=withSS(1,()=>stitchW())*4;if(dim<need)ss2=Math.max(.1,dim/need)}}}
     /* 保护：网眼小到区域里要放上万个，就先放大一点，免得卡死 */
-    {const cl=+fOpt(f2,'cell');if(cl&&D.area/(cl*cl)>12000){f2=Object.assign({},f2,{cell:+Math.sqrt(D.area/12000).toFixed(3)});D=fillDomain(f2,R,Y);capped=f2.cell}}
+    {const CAP=exporting?12000:3000;const cl=+fOpt(f2,'cell');if(cl&&D.area/(cl*cl)>CAP){f2=Object.assign({},f2,{cell:+Math.sqrt(D.area/CAP).toFixed(3)});D=fillDomain(f2,R,Y);capped=f2.cell}}
     const res=withSS(ss2,()=>fillCurves(f2,D,Y)),rng=rnd(hashStr(f.id));
     if(D.ang||D.A){const rp=(x,y)=>D.toW(x,y);for(const c of res.curves)for(const q of c.pts){const[a,b]=rp(q[0],q[1]);q[0]=a;q[1]=b}
       for(const b of res.bars){if(b.a){[b.a.x,b.a.y]=rp(b.a.x,b.a.y);[b.b.x,b.b.y]=rp(b.b.x,b.b.y)}if(b.ring){const[x,y]=rp(b.ring.x,b.ring.y);b.ring.x=x;b.ring.y=y}}}
@@ -1502,7 +1503,7 @@ function opacityFrom(c){const w=c.width,h=c.height,d=c.getContext('2d').getImage
 
 /* ============ 视图 ============ */
 const cv=$('#cv'),ctx=cv.getContext('2d');let dpr=1;const V={s:4,ox:0,oy:0};
-let tile=null,tileN=null,tilePPM=0,tileSS=0,dirty=true,raf=0,interacting=false,wheelT=0,saveT=0,glErr=null;
+let tile=null,tileN=null,tilePPM=0,tileSS=0,dirty=true,raf=0,interacting=false,wheelT=0,saveT=0,glErr=null,exporting=false;
 let stampTile=null,stampTileV=-1,stampTilePPM=0,stampVer=0;
 let vtile=null,vtileN=null,vReg=null,vPPM=0,canvasTab=null;
 let hoverLine=null,hoverSnap=null,hoverAnc=null,tool='pen',sel=new Set(),selNode=null,selNodes=new Set(),drawing=null,drag=null,spaceDown=false,mouse={x:0,y:0},pickCenter=false;
@@ -2374,6 +2375,7 @@ async function openExport(){finishDrawing(true);const dlg=$('#exportDlg');const 
   const sup=superSize(),pxW=Math.round(S.exp.px*sup.w/S.W),pxH=Math.max(1,Math.round(S.exp.px/S.W*sup.h));
   $('#exStatus').textContent=L(`正在渲染 ${pxW} × ${pxH} px…`,`Rendering ${pxW} × ${pxH} px…`);const cvp=$('#exPrev');cvp.getContext('2d').clearRect(0,0,cvp.width,cvp.height);
   await new Promise(res=>setTimeout(res,40));
+  exporting=true;invalidate();
   try{const t0=performance.now();const rr=renderRegion(0,0,sup.w,sup.h,pxW,pxH,2);
     let baseC=rr.c;
     if((S.stamps||[]).length)bakeStampRelief(rr.n,rr.h,sup.w,sup.h,S.stamps);
@@ -2389,6 +2391,7 @@ async function openExport(){finishDrawing(true);const dlg=$('#exportDlg');const 
       (S.mode==='border'?'<br><br>花边只在左右方向连续，上下是透明的。':''));$('#exInfo').innerHTML=EX.info(base);
     {const vis=(S.mode==='piece'&&S.pieces)?S.pieces.filter(p=>!p.hidden):[],nm=vis.filter(p=>p.hasMirror||S.exp.mirror).length;if(vis.length>1||nm)$('#exInfo').innerHTML+=opt.lang==='en'?`<br><br><b>Batch export:</b> the folder button writes one subfolder per piece (<b>${vis.length}</b> pieces), each with its own set of textures${nm?`, and <b>${nm}</b> of them also get a mirrored set (for the symmetric piece)`:''}. The preview shows the current piece.`:`<br><br><b>批量导出：</b>点「导出全部…到文件夹」会把 <b>${vis.length}</b> 片版片各写一个子文件夹，每片一套独立贴图${nm?`，其中 <b>${nm}</b> 片自动多出一套镜像贴图（右片用）`:''}。预览里显示的是当前这一片。`;}
     drawExPreview()}catch(err){$('#exStatus').textContent='渲染失败：'+err.message+'（可以试试降低导出像素）'}
+  finally{exporting=false;invalidate();}
   updateDl(r)}
 function updateDl(r){const off=!(EX&&!EX.errs&&!(r&&r.errs.length)&&$('#exConfirm').checked);$('#exDownload').disabled=off;$('#exSaveDir').disabled=off}
 function drawExPreview(){if(!EX)return;const c=$('#exPrev'),x=c.getContext('2d'),view=$('#exView').value,img=EX[view];const border=S.mode==='border';
@@ -2418,8 +2421,10 @@ function renderPieceSet(i){const p=S.pieces[i];
   const sv={paths:S.paths,fills:S.fills,motif:S.motif,W:S.W,H:S.H,pa:S.pieceActive};
   S.pieceActive=i;S.paths=doc.paths||[];S.fills=doc.fills||[];S.motif=doc.motif||null;S.W=p.w;S.H=p.h;sceneVer++;
   const pxW=Math.round(S.exp.px),pxH=Math.max(1,Math.round(S.exp.px/p.w*p.h));
+  exporting=true;
   const rr=renderRegion(0,0,p.w,p.h,pxW,pxH,2);if((doc.stamps||[]).length)bakeStampRelief(rr.n,rr.h,p.w,p.h,doc.stamps);clipCanvasToPiece(rr.c);clipCanvasToPiece(rr.n);clipCanvasToPiece(rr.h);
   let baseC=composeStamps(rr.c,0,0,p.w,p.h,doc.stamps||[]);clipCanvasToPiece(baseC);
+  exporting=false;
   const set={base:baseC,normal:rr.n,height:rr.h,opacity:opacityFrom(baseC)};
   S.paths=sv.paths;S.fills=sv.fills;S.motif=sv.motif;S.W=sv.W;S.H=sv.H;S.pieceActive=sv.pa;sceneVer++;return set}
 /* 每一片（含它的镜像片）各写一个子文件夹，里面是独立的 base/normal/opacity/height 贴图 */
