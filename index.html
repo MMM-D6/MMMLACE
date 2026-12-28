@@ -1546,7 +1546,7 @@ function draw(){const w=cv.width/dpr,h=cv.height/dpr;ctx.setTransform(dpr,0,0,dp
   const W=S.W,H=S.H,border=S.mode==='border',piece=S.mode==='piece';
   const img=opt.view==='struct'?null:(piece?(opt.normal?vtileN:vtile):(opt.normal?tileN:tile));
   if(!S.ref.top)drawRef();
-  if(img&&!piece)drawStampsTiled();else drawStamps();
+  /* 先铺蕾丝贴片，再把 PNG 素材画在它之上（与导出 composeStamps 的层次一致，填充不再盖住素材） */
   if(img&&piece){if(vReg){ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.globalAlpha=1;ctx.drawImage(img,sX(vReg.rx),sY(vReg.ry),vReg.rw*V.s,vReg.rh*V.s)}}
   else if(img){const x0=-V.ox/V.s,y0=-V.oy/V.s,x1=(w-V.ox)/V.s,y1=(h-V.oy)/V.s;
     let i0=Math.floor(x0/W)-1,i1=Math.ceil(x1/W)+1,j0=Math.floor(y0/H)-1,j1=Math.ceil(y1/H)+1;if(border)j0=j1=0;
@@ -1554,6 +1554,7 @@ function draw(){const w=cv.width/dpr,h=cv.height/dpr;ctx.setTransform(dpr,0,0,dp
     ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
     for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){if(!i&&!j)continue;const[dx,dy]=latOff(i,j);ctx.globalAlpha=opt.dim?.5:1;ctx.drawImage(img,sX(dx),sY(dy),W*V.s,H*V.s)}
     ctx.globalAlpha=1;ctx.drawImage(img,sX(0),sY(0),W*V.s,H*V.s)}
+  if(img&&!piece)drawStampsTiled();else drawStamps();
   if(S.ref.top)drawRef();
   if(piece)drawPieceOverlay(w,h);
   if(border){ctx.fillStyle='rgba(42,43,48,.6)';ctx.fillRect(0,0,w,sY(0));ctx.fillRect(0,sY(H),w,h-sY(H));
