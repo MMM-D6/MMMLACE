@@ -161,10 +161,10 @@ body.en .secnav-btn small{font-size:8px;color:var(--mu);font-weight:400}
     <div class="row"><button id="dxfLoad" class="primary" style="flex:1">导入 CLO 版片 (DXF)…</button><button id="pieceEnter" style="flex:0 0 auto" title="回到版片模式">版片</button></div>
     <div class="row"><span class="l">比例 Scale ×</span><input type="number" id="dxfScale" value="1" step="0.1" min="0.01"><span class="l" style="width:auto">DXF→mm，通常 1</span></div>
     <div class="note">只读外轮廓。多个版片会一片一片列在下面，点一片就切到那一片单独编辑。</div>
-    <div id="pieceList" class="pclist"></div>
     <div class="row r-piece"><button id="pieceOutline" style="flex:1">轮廓变结构线 Outline → lines</button></div>
-    <div class="row r-piece"><label class="chk"><input type="checkbox" id="pieceMirror">没检测到对称片的，也额外导出一份镜像（成对的片会自动镜像）</label></div>
     <div class="row r-piece"><button id="pieceExit" style="flex:1">退出版片模式 Exit</button><button id="pieceClear" style="flex:1">清除版片 Clear</button></div>
+    <div class="row r-piece"><label class="chk"><input type="checkbox" id="pieceMirror">没检测到对称片的，也额外导出一份镜像（成对的片会自动镜像）</label></div>
+    <div id="pieceList" class="pclist"></div>
     <input type="file" id="dxfIn" accept=".dxf,.DXF" hidden>
   </div>
   </div></details>
@@ -1586,6 +1586,7 @@ function draw(){const w=cv.width/dpr,h=cv.height/dpr;ctx.setTransform(dpr,0,0,dp
   /* 主视窗：全密度贴片（与导出一致） */
   if(img&&vReg){ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.globalAlpha=1;ctx.drawImage(img,sX(vReg.rx),sY(vReg.ry),vReg.rw*V.s,vReg.rh*V.s)}
   drawStamps();
+  if(piece)drawBaselines();
   if(S.ref.top)drawRef();
   if(piece)drawPieceOverlay(w,h);
   if(border){ctx.fillStyle='rgba(42,43,48,.6)';ctx.fillRect(0,0,w,sY(0));ctx.fillRect(0,sY(H),w,h-sY(H));
@@ -1865,6 +1866,9 @@ cv.addEventListener('contextmenu',e=>{e.preventDefault();const pen=(tool==='pen'
     [L('复制 Duplicate','Duplicate'),()=>duplicate()],
     [L('闭合 / 断开 Close/Open','Close / open'),()=>closeOpenSel()],
     [L('删除 Delete','Delete'),()=>delSelPaths()]];}
+  if(!items.length&&S.mode==='piece'&&activeLoops()){items=[
+    [L('轮廓变结构线 Outline → lines','Outline → lines'),()=>outlineToStructure()],
+    [L('退出版片 Exit piece','Exit piece'),()=>exitPiece()]];}
   if(!items.length){hideCtx();return}
   ctxMenu.innerHTML='';for(const[label,fn]of items){const d=document.createElement('div');d.className='cmi';d.textContent=label;d.onclick=ev=>{ev.stopPropagation();fn();hideCtx()};ctxMenu.appendChild(d)}
   ctxMenu.style.left=Math.min(e.clientX,innerWidth-200)+'px';ctxMenu.style.top=Math.min(e.clientY,innerHeight-10-items.length*30)+'px';ctxMenu.style.display='block'});
@@ -2520,7 +2524,12 @@ function parseDXF(text){const Lraw=text.split(/\r\n|\r|\n/),P=[];for(let k=0;k+1
         if(nx<0)break;used[nx]=true;if(key(chn[chn.length-1])===key(chn[0]))break}
       if(chn.length>=3)loops.push(chn)}
     return loops.map(pts=>({pts,area:Math.abs(area(pts))})).sort((a,b)=>b.area-a.area)}
-  const out=[];for(const B of buckets.values()){const ls=chain(B);if(ls.length&&ls[0].area>1)out.push(ls[0])}
+  const out=[];for(const B of buckets.values()){const ls=chain(B);if(!ls.length||ls[0].area<=1)continue;const top=ls[0];
+    /* baseline = 外轮廓以外的所有原始线：其它折线 + 内部 LINE 段（外轮廓本身是闭合折线时，LINE 段都算内部线） */
+    const topIsPoly=B.polys.some(pl=>pl.pts.length===top.pts.length&&key(pl.pts[0])===key(top.pts[0]));
+    const base=[];for(const pl of B.polys){if(pl.pts.length>=2&&!(pl.pts.length===top.pts.length&&key(pl.pts[0])===key(top.pts[0])))base.push(pl.pts.slice())}
+    if(topIsPoly)for(const sg of B.segs)base.push([sg.a,sg.b]);
+    top.baselines=base;out.push(top)}
   out.sort((a,b)=>b.area-a.area);
   const uScale={1:25.4,2:304.8,4:1,5:10,6:1000,8:.0254,9:.0254}[units]||1;
   return{loops:out,units,uScale}}
@@ -2547,7 +2556,8 @@ function importPiece(text,userScale){const d=parseDXF(text);if(!d.loops.length){
   const pieces=d.loops.filter(l=>l.area>=big).map((l,k)=>{let x1=1/0,y1=1/0,x2=-1/0,y2=-1/0;const pts=l.pts.map(q=>({x:q.x*sc,y:-q.y*sc}));
     for(const q of pts){if(q.x<x1)x1=q.x;if(q.y<y1)y1=q.y;if(q.x>x2)x2=q.x;if(q.y>y2)y2=q.y}
     const pad=2,loop=pts.map(q=>({x:q.x-x1+pad,y:q.y-y1+pad}));
-    return{id:uid(),name:'版片 '+(k+1),loops:[loop],w:x2-x1+pad*2,h:y2-y1+pad*2}});
+    const baselines=(l.baselines||[]).map(poly=>poly.map(q=>({x:q.x*sc-x1+pad,y:-q.y*sc-y1+pad})));
+    return{id:uid(),name:'版片 '+(k+1),loops:[loop],baselines,w:x2-x1+pad*2,h:y2-y1+pad*2}});
   pairMirrors(pieces);pieces.forEach(p=>p.thumb=pieceThumb(p));
   const nMir=pieces.filter(p=>p.hasMirror).length,nVis=pieces.filter(p=>!p.hidden).length;
   hist();stashUnit();S.pieces=pieces;S.pieceDocs={};S.pieceActive=0;loadPieceActive();
@@ -2577,6 +2587,11 @@ function tracePiece(ctx,map){const lp=activeLoops();if(!lp)return false;ctx.begi
 function clipCanvasToPiece(canvas){const lp=activeLoops();if(!lp)return canvas;const w=canvas.width,h=canvas.height,sx=w/S.W,sy=h/S.H;
   const m=mkCanvas(w,h),x=m.getContext('2d');x.fillStyle='#000';tracePiece(x,(px,py)=>[px*sx,py*sy]);x.fill('evenodd');
   const c=canvas.getContext('2d');c.globalCompositeOperation='destination-in';c.drawImage(m,0,0);c.globalCompositeOperation='source-over';return canvas}
+/* 版片内部 baseline 参考线（CLO 蓝线）：只在编辑时作底图显示，导出不走这条路所以不可见 */
+function drawBaselines(){if(S.mode!=='piece')return;const p=activePiece();if(!p||!p.baselines||!p.baselines.length)return;
+  ctx.save();ctx.strokeStyle='rgba(60,130,235,.55)';ctx.lineWidth=1.1;ctx.setLineDash([5,4]);ctx.lineJoin=ctx.lineCap='round';
+  for(const poly of p.baselines){if(poly.length<2)continue;ctx.beginPath();poly.forEach((q,i)=>i?ctx.lineTo(sX(q.x),sY(q.y)):ctx.moveTo(sX(q.x),sY(q.y)));ctx.stroke()}
+  ctx.setLineDash([]);ctx.restore()}
 /* 画布叠加：版片外变暗 + 金线轮廓 */
 function drawPieceOverlay(w,h){if(S.mode!=='piece'||!activeLoops())return;
   ctx.save();ctx.fillStyle='rgba(120,116,108,.14)';ctx.beginPath();ctx.rect(0,0,w,h);tracePiece(ctx,(x,y)=>[sX(x),sY(y)]);ctx.fill('evenodd');ctx.restore();
