@@ -2610,7 +2610,7 @@ function simplifyRDP(pts,eps){const n=pts.length;if(n<3)return pts.slice();const
     if(dmax>eps&&idx>0){keep[idx]=true;st.push([a,idx]);st.push([idx,b])}}
   return pts.filter((_,i)=>keep[i])}
 function outlineToStructure(){const lp=activeLoops();if(!lp){toast('先导入版片');return}hist();const ns=[];
-  const eps=Math.max(0.7,Math.min(S.W,S.H)/200);/* 容差随版片大小，约 0.7mm 起 */
+  const eps=0.35;/* 固定小容差：贴合原轮廓（去掉曲线上的共线冗余点，但偏离肉眼不可见） */
   for(const loop of lp){const sp=simplifyRDP(loop,eps);const nodes=sp.map(q=>({x:q.x,y:q.y,ix:q.x,iy:q.y,ox:q.x,oy:q.y,t:'corner'}));
     const p=newPath(nodes,true,{name:'版片轮廓 Outline',sym:{type:'none',n:6,cx:S.W/2,cy:S.H/2}});ns.push(p.id)}
   sel=new Set(ns);sceneVer++;invalidate();syncPanel();toast('版片轮廓已变成结构线，可选做法转化，或在里面填充')}
