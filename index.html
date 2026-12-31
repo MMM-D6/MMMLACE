@@ -1257,6 +1257,8 @@ function fillDomain(f,R,Y){const W=S.W,H=S.H,M=R.M,inside0=regionInside(R);
   let bx0=x0,bx1=x1+M.res,by0=y0,by1=y1+M.res;if(ang){const cs=[[x0,y0],[x1,y0],[x0,y1],[x1,y1]].map(([x,y])=>toL(x,y));bx0=Math.min(...cs.map(c=>c[0]));bx1=Math.max(...cs.map(c=>c[0]));by0=Math.min(...cs.map(c=>c[1]));by1=Math.max(...cs.map(c=>c[1]))}
   const[scx,scy]=canon(f.seed.x,f.seed.y);
   if(A){bx0-=A*2;bx1+=A*2;by0-=A*2;by1+=A*2}
+  /* 只在可见视窗内生成周期性网底的格子（无旋转/弯曲时），窗口全密度但负担随缩放变小 */
+  if(viewClip&&periodic&&!ang&&!A){const m=Math.max(c0*1.5,3);bx0=Math.max(bx0,viewClip.x0-m);by0=Math.max(by0,viewClip.y0-m);bx1=Math.min(bx1,viewClip.x1+m);by1=Math.min(by1,viewClip.y1+m);}
   const near0=regionNear(R);
   return{periodic,ang,A,asp,toW,W,H,step:Math.min(Math.max(M.res,.06),Math.max(M.res*.6,.015)),inside:(x,y)=>{const[a,b]=toW(x,y);return inside0(a,b)},near:(x,y)=>{const[a,b]=toW(x,y);return near0(a,b)},
     lx:c=>periodic?cellFit(c,W):c,ly:c=>{c*=asp;return periodic?cellFit(c,H):c},
@@ -1282,7 +1284,7 @@ function clipToRegion(pts,closed,inReg){const res=[];if(!pts||pts.length<2)retur
     else if(!prevIn&&bi){cur=[cross(b,a),b];}
     prevIn=bi;}
   if(cur.length>1)res.push({pts:cur,closed:false});return res;}
-function fillGeom(f){const sc=scene(),key=JSON.stringify([{...f,color:0,sheen:0},S.gauge])+'|'+sc.key+'|sv'+((typeof stampVer!=='undefined')?stampVer:0)+'|x'+(exporting?1:0);let g=fillCache.get(f.id);if(g&&g.key===key)return g;
+function fillGeom(f){const sc=scene(),key=JSON.stringify([{...f,color:0,sheen:0},S.gauge])+'|'+sc.key+'|sv'+((typeof stampVer!=='undefined')?stampVer:0)+'|x'+(exporting?1:0)+(viewClip?('|v'+Math.round(viewClip.x0)+','+Math.round(viewClip.y0)+','+Math.round(viewClip.x1)+','+Math.round(viewClip.y1)):'');let g=fillCache.get(f.id);if(g&&g.key===key)return g;
   if(g&&interacting&&drag)return g;/* 拖动时先用旧的，松手再算 */
   const prims=[],Y=yarnOf(f),R=regionOf(f);let bars=[],capped=0;
   if(R.n&&EMB_FILL.has(f.type))withSS(f.ss,()=>embFill(f,embEnvRegion(R),Y,prims));
@@ -1293,7 +1295,7 @@ function fillGeom(f){const sc=scene(),key=JSON.stringify([{...f,color:0,sheen:0}
       if(f.cell==null&&def&&dim<def*3){f2=Object.assign({},f,{cell:+Math.max(Y.r*2.2,dim/3).toFixed(3)});D=fillDomain(f2,R,Y)}
       if(f.ss==null){const need=withSS(1,()=>stitchW())*4;if(dim<need)ss2=Math.max(.1,dim/need)}}}
     /* 保护：网眼小到区域里要放上万个，就先放大一点，免得卡死 */
-    {const CAP=exporting?12000:3000;const cl=+fOpt(f2,'cell');if(cl&&D.area/(cl*cl)>CAP){f2=Object.assign({},f2,{cell:+Math.sqrt(D.area/CAP).toFixed(3)});D=fillDomain(f2,R,Y);capped=f2.cell}}
+    {const CAP=(exporting||viewClip)?12000:3000;const cl=+fOpt(f2,'cell');if(cl&&D.area/(cl*cl)>CAP){f2=Object.assign({},f2,{cell:+Math.sqrt(D.area/CAP).toFixed(3)});D=fillDomain(f2,R,Y);capped=f2.cell}}
     const res=withSS(ss2,()=>fillCurves(f2,D,Y)),rng=rnd(hashStr(f.id));
     if(D.ang||D.A){const rp=(x,y)=>D.toW(x,y);for(const c of res.curves)for(const q of c.pts){const[a,b]=rp(q[0],q[1]);q[0]=a;q[1]=b}
       for(const b of res.bars){if(b.a){[b.a.x,b.a.y]=rp(b.a.x,b.a.y);[b.b.x,b.b.y]=rp(b.b.x,b.b.y)}if(b.ring){const[x,y]=rp(b.ring.x,b.ring.y);b.ring.x=x;b.ring.y=y}}}
@@ -1505,7 +1507,7 @@ function opacityFrom(c){const w=c.width,h=c.height,d=c.getContext('2d').getImage
 const cv=$('#cv'),ctx=cv.getContext('2d');let dpr=1;const V={s:4,ox:0,oy:0};
 let tile=null,tileN=null,tilePPM=0,tileSS=0,dirty=true,raf=0,interacting=false,wheelT=0,saveT=0,glErr=null,exporting=false;
 let stampTile=null,stampTileV=-1,stampTilePPM=0,stampVer=0;
-let vtile=null,vtileN=null,vReg=null,vPPM=0,canvasTab=null;
+let vtile=null,vtileN=null,vReg=null,vPPM=0,canvasTab=null,viewClip=null,silTile=null,silKey='';
 let hoverLine=null,hoverSnap=null,hoverAnc=null,tool='pen',sel=new Set(),selNode=null,selNodes=new Set(),drawing=null,drag=null,spaceDown=false,mouse={x:0,y:0},pickCenter=false;
 const opt={view:'both',dim:true,normal:false,bg:'#f3eedf',lang:'zh'};
 const toMM=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left-V.ox)/V.s,y:(e.clientY-r.top-V.oy)/V.s}};
@@ -1518,23 +1520,29 @@ function pruneCaches(){const pid=new Set(S.paths.map(p=>p.id)),fid=new Set(S.fil
   for(const k of flatCache.keys())if(!pid.has(k))flatCache.delete(k);
   for(const k of fillCache.keys())if(!fid.has(k))fillCache.delete(k);}
 function invalidate(){for(const p of S.paths)updateAuto(p);pruneCaches();sceneVer++;dirty=true;vReg=null;schedule();clearTimeout(saveT);saveT=setTimeout(autosave,800)}
+/* 只改了填充参数（不动结构线/素材/区域）：不 bump sceneVer，墙体栅格与区域漫水缓存复用，只重算填充图元 */
+function invalidateFill(){dirty=true;vReg=null;interacting=true;schedule();clearTimeout(saveT);saveT=setTimeout(autosave,800)}
 function schedule(){if(!raf)raf=requestAnimationFrame(frame)}
 function targetPPM(){const side=Math.min(4000,(((typeof G!=='undefined')&&G.max)||4096)-96);const cap=side/Math.max(S.W,S.H);return Math.max(1,Math.min(cap,V.s*dpr))}
 let idleT=0;
-function frame(){raf=0;const want=targetPPM(),ss=2;
-  if(S.mode==='piece'){if(opt.view!=='struct'&&(dirty||!vtile||(opt.normal&&!vtileN)||(!interacting&&!viewCovered()))){rebuildView(ss);dirty=false;updateChip()}}
-  else if(opt.view!=='struct'&&(dirty||!tile||(opt.normal&&!tileN)||(!interacting&&(want>tilePPM*1.25||want<tilePPM*.6)))){rebuildTile(want,ss);dirty=false;updateChip()}
+function frame(){raf=0;const ss=interacting?1:2;
+  if(opt.view!=='struct'&&(dirty||!vtile||(opt.normal&&!vtileN)||(!interacting&&!viewCovered()))){rebuildView(ss);dirty=false;updateChip()}
   draw();if(interacting){clearTimeout(idleT);idleT=setTimeout(()=>{if(!drag){interacting=false;schedule()}},250)}}
 /* 可见区域是否已被当前视口贴图覆盖（且分辨率接近） */
-function viewCovered(){if(!vReg||!vtile&&!opt.normal||(opt.normal&&!vtileN))return false;const w=cv.width/dpr,h=cv.height/dpr,rx=-V.ox/V.s,ry=-V.oy/V.s,rw=w/V.s,rh=h/V.s;
+function viewCovered(){if(!vReg||!vtile&&!opt.normal||(opt.normal&&!vtileN))return false;const w=cv.width/dpr,h=cv.height/dpr;let rx=-V.ox/V.s,ry=-V.oy/V.s,rw=w/V.s,rh=h/V.s;
+  if(S.mode!=='piece'){/* 窗口只需覆盖 可见区域∩基础单元，窗外是剪影不需贴片 */
+    const bx0=Math.max(rx,-2),by0=Math.max(ry,-2),bx1=Math.min(rx+rw,S.W+2),by1=Math.min(ry+rh,S.H+2);
+    rx=bx0;ry=by0;rw=bx1-bx0;rh=by1-by0;if(rw<=0||rh<=0)return true;}
   return rx>=vReg.rx-0.01&&ry>=vReg.ry-0.01&&rx+rw<=vReg.rx+vReg.rw+0.01&&ry+rh<=vReg.ry+vReg.rh+0.01&&vPPM>0&&Math.abs(vPPM-V.s*dpr)/vPPM<0.3}
 /* 版片模式：只渲染可见区域（带边距），按屏幕分辨率 —— 放多大都清晰，渲染量≈画布大小 */
 function rebuildView(ss){const w=cv.width/dpr,h=cv.height/dpr,rx=-V.ox/V.s,ry=-V.oy/V.s,rw=w/V.s,rh=h/V.s,pad=2,mx=rw*0.18,my=rh*0.18;
   const x0=Math.max(-pad,rx-mx),y0=Math.max(-pad,ry-my),x1=Math.min(S.W+pad,rx+rw+mx),y1=Math.min(S.H+pad,ry+rh+my);
   const rW=Math.max(1,x1-x0),rH=Math.max(1,y1-y0),ppm=Math.max(1,V.s*dpr),k=opt.normal?'n':'c';
   const pw=Math.max(8,Math.round(rW*ppm)),ph=Math.max(4,Math.round(rH*ppm));
+  viewClip={x0,y0,x1,y1};
   try{const t=renderRegion(x0,y0,rW,rH,pw,ph,ss,[k])[k];if(k==='n')vtileN=t;else{vtile=t;vtileN=null}vReg={rx:x0,ry:y0,rw:rW,rh:rH};vPPM=ppm;glErr=null}
-  catch(e){glErr=e.message;console.error(e);updateHint()}}
+  catch(e){glErr=e.message;console.error(e);updateHint()}
+  finally{viewClip=null;}}
 function rebuildTile(ppm,ss){const pw=Math.max(8,Math.round(S.W*ppm)),ph=Math.max(4,Math.round(S.H*ppm)),k=opt.normal?'n':'c';
   try{const t=renderRegion(0,0,S.W,S.H,pw,ph,ss,[k])[k];
     if(k==='n')tileN=t;else{tile=t;tileN=null}tilePPM=ppm;tileSS=ss;glErr=null}catch(e){glErr=e.message;console.error(e);updateHint()}}
@@ -1543,19 +1551,33 @@ function drawBg(w,h){if(opt.bg==='checker'){if(!checkerPat){const c=mkCanvas(24,
   else ctx.fillStyle=opt.bg;ctx.fillRect(0,0,w,h)}
 function bezPath(c,nodes,closed){if(!nodes.length)return;c.moveTo(sX(nodes[0].x),sY(nodes[0].y));const n=nodes.length,segs=closed?n:n-1;
   for(let i=0;i<segs;i++){const a=nodes[i],b=nodes[(i+1)%n];c.bezierCurveTo(sX(a.ox),sY(a.oy),sX(b.ix),sY(b.iy),sX(b.x),sY(b.y))}if(closed)c.closePath()}
+function rebuildSilTile(){const W=S.W,H=S.H,key=scene().key+'|sv'+((typeof stampVer!=='undefined')?stampVer:0);
+  if(silTile&&silKey===key)return silTile;
+  const ppm=Math.min(4,600/Math.max(W,H)),pw=Math.max(8,Math.round(W*ppm)),ph=Math.max(8,Math.round(H*ppm));
+  const c=mkCanvas(pw,ph),x=c.getContext('2d');x.setTransform(ppm,0,0,ppm,0,0);
+  const bz=(nodes,closed)=>{if(!nodes.length)return;x.moveTo(nodes[0].x,nodes[0].y);const n=nodes.length,segs=closed?n:n-1;for(let i=0;i<segs;i++){const a=nodes[i],b=nodes[(i+1)%n];x.bezierCurveTo(a.ox,a.oy,b.ix,b.iy,b.x,b.y)}if(closed)x.closePath()};
+  x.lineJoin=x.lineCap='round';x.strokeStyle='#000';
+  for(const p of S.paths){if(!p.visible)continue;x.lineWidth=Math.max(yarnOf(p).r*2.2,.35);for(const m of symMats(p.sym)){x.beginPath();bz(xfNodes(m,p.nodes),p.closed);x.stroke()}}
+  for(const st of(S.stamps||[])){const im=stampImgs[st.id];if(!im||!im.complete||!im.width)continue;const sh=stampH(st);x.save();x.translate(st.x+st.w/2,st.y+sh/2);if(st.rot)x.rotate(st.rot*Math.PI/180);if(st.fh||st.fv)x.scale(st.fh?-1:1,st.fv?-1:1);x.drawImage(im,-st.w/2,-sh/2,st.w,sh);x.restore()}
+  /* 压平成单色剪影（保留形状的 alpha） */
+  x.setTransform(1,0,0,1,0,0);x.globalCompositeOperation='source-in';x.fillStyle='#d7d0c4';x.fillRect(0,0,pw,ph);x.globalCompositeOperation='source-over';
+  silTile=c;silKey=key;return c}
 function draw(){const w=cv.width/dpr,h=cv.height/dpr;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.globalAlpha=1;drawBg(w,h);
   const W=S.W,H=S.H,border=S.mode==='border',piece=S.mode==='piece';
-  const img=opt.view==='struct'?null:(piece?(opt.normal?vtileN:vtile):(opt.normal?tileN:tile));
+  const img=opt.view==='struct'?null:(opt.normal?vtileN:vtile);/* 所有模式都用视窗贴片 */
   if(!S.ref.top)drawRef();
   /* 先铺蕾丝贴片，再把 PNG 素材画在它之上（与导出 composeStamps 的层次一致，填充不再盖住素材） */
-  if(img&&piece){if(vReg){ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.globalAlpha=1;ctx.drawImage(img,sX(vReg.rx),sY(vReg.ry),vReg.rw*V.s,vReg.rh*V.s)}}
-  else if(img){const x0=-V.ox/V.s,y0=-V.oy/V.s,x1=(w-V.ox)/V.s,y1=(h-V.oy)/V.s;
-    let i0=Math.floor(x0/W)-1,i1=Math.ceil(x1/W)+1,j0=Math.floor(y0/H)-1,j1=Math.ceil(y1/H)+1;if(border)j0=j1=0;
+  /* 视窗外的重复：元素剪影（线条+素材，不含网底），便宜铺出，减轻负担 */
+  if(img&&!piece&&opt.view!=='struct'){const sil=rebuildSilTile();if(sil){
+    const vx0=-V.ox/V.s,vy0=-V.oy/V.s,vx1=(w-V.ox)/V.s,vy1=(h-V.oy)/V.s;
+    let i0=Math.floor(vx0/W)-1,i1=Math.ceil(vx1/W)+1,j0=Math.floor(vy0/H)-1,j1=Math.ceil(vy1/H)+1;if(border)j0=j1=0;
     if((i1-i0)>40){i0=-20;i1=20}if((j1-j0)>40){j0=-20;j1=20}
-    ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
-    for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){if(!i&&!j)continue;const[dx,dy]=latOff(i,j);ctx.globalAlpha=opt.dim?.5:1;ctx.drawImage(img,sX(dx),sY(dy),W*V.s,H*V.s)}
-    ctx.globalAlpha=1;ctx.drawImage(img,sX(0),sY(0),W*V.s,H*V.s)}
-  if(img&&!piece)drawStampsTiled();else drawStamps();
+    ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.globalAlpha=.5;
+    for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){if(!i&&!j)continue;const[dx,dy]=latOff(i,j);ctx.drawImage(sil,sX(dx),sY(dy),W*V.s,H*V.s)}
+    ctx.globalAlpha=1;}}
+  /* 主视窗：全密度贴片（与导出一致） */
+  if(img&&vReg){ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.globalAlpha=1;ctx.drawImage(img,sX(vReg.rx),sY(vReg.ry),vReg.rw*V.s,vReg.rh*V.s)}
+  drawStamps();
   if(S.ref.top)drawRef();
   if(piece)drawPieceOverlay(w,h);
   if(border){ctx.fillStyle='rgba(42,43,48,.6)';ctx.fillRect(0,0,w,sY(0));ctx.fillRect(0,sY(H),w,h-sY(H));
@@ -2070,7 +2092,7 @@ $('#btnRound').onclick=()=>{hist();finishDrawing(true);const t=curSt==='ch'||cur
 $('#btnStIns').onclick=stInsert;$('#btnStDel').onclick=stDelete;
 $('#btnAnL').onclick=()=>stAnchor(-1);$('#btnAnR').onclick=()=>stAnchor(1);$('#btnAnAuto').onclick=()=>stAnchor(0);
 /* 填充 */
-const setFill=(k,v,typeOnly)=>{const list=selFillList();if(!list.length)return;histThrottle();for(const f of list){if(typeOnly&&!(FILL_OPTS[f.type]||[]).some(o=>o[0]===k))continue;f[k]=v}if(k==='color'||k==='sheen'){for(const f of list)recolorFill(f);schedule();syncPanel();return}invalidate();syncPanel()};
+const setFill=(k,v,typeOnly)=>{const list=selFillList();if(!list.length)return;histThrottle();for(const f of list){if(typeOnly&&!(FILL_OPTS[f.type]||[]).some(o=>o[0]===k))continue;f[k]=v}if(k==='color'||k==='sheen'){for(const f of list)recolorFill(f);schedule();syncPanel();return}invalidateFill();syncPanel()};
 $('#fillPal').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;curFill=b.dataset.k;if(selFills.size){if(curFill==='motif'&&!S.motif){toast('先选中几条线，在「区域填充」里点「用选中的线做一个单元」');return}hist();for(const f of selFillList()){for(const o of FILL_OPTS[f.type]||[])delete f[o[0]];f.type=curFill;if(curFill==='motif')f.motif=clone(S.motif)}invalidate()}else if(tool!=='fill')setTool('fill');syncPanel()});
 $('#fillPal').addEventListener('mouseover',e=>{const b=e.target.closest('[data-k]');if(b)$('#fillTip').innerHTML=`<b>${FT[b.dataset.k].zh} ${FT[b.dataset.k].en}</b>：${FT[b.dataset.k].tip}`});
 $('#fillPal').addEventListener('mouseleave',()=>syncPanel());
@@ -2093,7 +2115,7 @@ $('#fOpts').addEventListener('change',e=>{const c=e.target.closest('[data-fo]');
   let v=o[3]==='chk'?c.checked:o[3]==='num'?parseFloat(c.value):c.value;if(o[3]==='num'){if(!isFinite(v))return;v=Math.max(o[5][0],Math.min(o[5][1],v))}setFill(k,v,true)});
 $('#fOpts').addEventListener('click',e=>{const c=e.target.closest('button[data-fo]');const f=selFill&&getFill(selFill);if(!c||!f)return;setFill(c.dataset.fo,(f[c.dataset.fo]||0)+1,true)});
 $('#btnBake').onclick=()=>{const list=selFillList().filter(f=>f.type==='bridges'||f.type==='spider');if(!list.length)return;hist();let n=0;for(const f of list)n+=bakeFill(f);pickFill(null);invalidate();syncPanel();toast(n?`已拆成 ${n} 条结构线，可以用直接选择或钢笔工具修改`:'这个填充没有可以拆的桥')};num($('#fThick'),v=>setFill('thick',Math.max(.05,Math.min(4,v))));num($('#fSS'),v=>setFill('ss',Math.max(.05,Math.min(4,v))));
-$('#fYarn').addEventListener('change',e=>{const list=selFillList();if(!list.length)return;hist();for(const f of list){f.yarn=e.target.value;f.sheen=YARNS[f.yarn][4]}invalidate();syncPanel()});
+$('#fYarn').addEventListener('change',e=>{const list=selFillList();if(!list.length)return;hist();for(const f of list){f.yarn=e.target.value;f.sheen=YARNS[f.yarn][4]}invalidateFill();syncPanel()});
 $('#fColor').addEventListener('input',e=>setFill('color',e.target.value));
 $('#btnMotif').onclick=()=>{const t=targets().filter(p=>p.visible);if(!t.length){toast('先用选择工具选中组成单元的几条线');return}const M=makeMotif(t);if(!M)return;hist();S.motif=M;
   for(const f of selFillList())if(f.type==='motif')f.motif=clone(M);curFill='motif';buildMotifThumb();setTool('fill');invalidate();syncPanel();toast(`单元已做好（${fmt(M.w)} × ${fmt(M.h)} mm）。用填充工具点区域铺满；原来的线还在，不需要可以删掉`)};
