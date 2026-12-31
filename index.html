@@ -1257,8 +1257,6 @@ function fillDomain(f,R,Y){const W=S.W,H=S.H,M=R.M,inside0=regionInside(R);
   let bx0=x0,bx1=x1+M.res,by0=y0,by1=y1+M.res;if(ang){const cs=[[x0,y0],[x1,y0],[x0,y1],[x1,y1]].map(([x,y])=>toL(x,y));bx0=Math.min(...cs.map(c=>c[0]));bx1=Math.max(...cs.map(c=>c[0]));by0=Math.min(...cs.map(c=>c[1]));by1=Math.max(...cs.map(c=>c[1]))}
   const[scx,scy]=canon(f.seed.x,f.seed.y);
   if(A){bx0-=A*2;bx1+=A*2;by0-=A*2;by1+=A*2}
-  /* 只在可见视窗内生成周期性网底的格子（无旋转/弯曲时），窗口全密度但负担随缩放变小 */
-  if(viewClip&&periodic&&!ang&&!A){const m=Math.max(c0*1.5,3);bx0=Math.max(bx0,viewClip.x0-m);by0=Math.max(by0,viewClip.y0-m);bx1=Math.min(bx1,viewClip.x1+m);by1=Math.min(by1,viewClip.y1+m);}
   const near0=regionNear(R);
   return{periodic,ang,A,asp,toW,W,H,step:Math.min(Math.max(M.res,.06),Math.max(M.res*.6,.015)),inside:(x,y)=>{const[a,b]=toW(x,y);return inside0(a,b)},near:(x,y)=>{const[a,b]=toW(x,y);return near0(a,b)},
     lx:c=>periodic?cellFit(c,W):c,ly:c=>{c*=asp;return periodic?cellFit(c,H):c},
@@ -1284,7 +1282,7 @@ function clipToRegion(pts,closed,inReg){const res=[];if(!pts||pts.length<2)retur
     else if(!prevIn&&bi){cur=[cross(b,a),b];}
     prevIn=bi;}
   if(cur.length>1)res.push({pts:cur,closed:false});return res;}
-function fillGeom(f){const sc=scene(),key=JSON.stringify([{...f,color:0,sheen:0},S.gauge])+'|'+sc.key+'|sv'+((typeof stampVer!=='undefined')?stampVer:0)+'|x'+(exporting?1:0)+(viewClip?('|v'+Math.round(viewClip.x0)+','+Math.round(viewClip.y0)+','+Math.round(viewClip.x1)+','+Math.round(viewClip.y1)):'');let g=fillCache.get(f.id);if(g&&g.key===key)return g;
+function fillGeom(f){const sc=scene(),key=JSON.stringify([{...f,color:0,sheen:0},S.gauge])+'|'+sc.key+'|sv'+((typeof stampVer!=='undefined')?stampVer:0);let g=fillCache.get(f.id);if(g&&g.key===key)return g;
   if(g&&interacting&&drag)return g;/* 拖动时先用旧的，松手再算 */
   const prims=[],Y=yarnOf(f),R=regionOf(f);let bars=[],capped=0;
   if(R.n&&EMB_FILL.has(f.type))withSS(f.ss,()=>embFill(f,embEnvRegion(R),Y,prims));
@@ -1295,7 +1293,7 @@ function fillGeom(f){const sc=scene(),key=JSON.stringify([{...f,color:0,sheen:0}
       if(f.cell==null&&def&&dim<def*3){f2=Object.assign({},f,{cell:+Math.max(Y.r*2.2,dim/3).toFixed(3)});D=fillDomain(f2,R,Y)}
       if(f.ss==null){const need=withSS(1,()=>stitchW())*4;if(dim<need)ss2=Math.max(.1,dim/need)}}}
     /* 保护：网眼小到区域里要放上万个，就先放大一点，免得卡死 */
-    {const CAP=(exporting||viewClip)?12000:3000;const cl=+fOpt(f2,'cell');if(cl&&D.area/(cl*cl)>CAP){f2=Object.assign({},f2,{cell:+Math.sqrt(D.area/CAP).toFixed(3)});D=fillDomain(f2,R,Y);capped=f2.cell}}
+    {const cl=+fOpt(f2,'cell');if(cl&&D.area/(cl*cl)>12000){f2=Object.assign({},f2,{cell:+Math.sqrt(D.area/12000).toFixed(3)});D=fillDomain(f2,R,Y);capped=f2.cell}}
     const res=withSS(ss2,()=>fillCurves(f2,D,Y)),rng=rnd(hashStr(f.id));
     if(D.ang||D.A){const rp=(x,y)=>D.toW(x,y);for(const c of res.curves)for(const q of c.pts){const[a,b]=rp(q[0],q[1]);q[0]=a;q[1]=b}
       for(const b of res.bars){if(b.a){[b.a.x,b.a.y]=rp(b.a.x,b.a.y);[b.b.x,b.b.y]=rp(b.b.x,b.b.y)}if(b.ring){const[x,y]=rp(b.ring.x,b.ring.y);b.ring.x=x;b.ring.y=y}}}
@@ -1479,10 +1477,15 @@ function renderRegion(rx,ry,rw,rh,pw,ph,ssWant,want=['c','n','h'],parts={}){cons
   const hasMask=0;if(parts.prims){lists.push([parts.prims,0,0]);n+=parts.prims.length}
   else{const _edit=interacting?editingPathIds():null;for(const p of vis){const lo=lineOff.get(p.id);const g=lo?(geoCache.get(p.id)||geom(p)):((_edit&&!_edit.has(p.id)&&geoCache.get(p.id))?geoCache.get(p.id):geom(p));if(!g.prims.length)continue;const ox=lo?lo[0]:0,oy=lo?lo[1]:0,bb=lo?{x1:g.bbox.x1+ox,y1:g.bbox.y1+oy,x2:g.bbox.x2+ox,y2:g.bbox.y2+oy}:g.bbox;for(const[dx,dy]of offsetsFor(bb,vx,vy,vw,vh)){lists.push([g.prims,dx+ox,dy+oy]);n+=g.prims.length}}
     for(const f of S.fills){if(f.visible===false)continue;const g=(interacting&&fillCache.get(f.id))?fillCache.get(f.id):fillGeom(f);if(!g.prims.length)continue;const o=fillOff.get(f.id)||[0,0],bb={x1:g.bbox.x1+o[0],y1:g.bbox.y1+o[1],x2:g.bbox.x2+o[0],y2:g.bbox.y2+o[1]};for(const[dx,dy]of offsetsFor(bb,vx,vy,vw,vh)){lists.push([g.prims,dx+o[0],dy+o[1]]);n+=g.prims.length}}}
-  const A=new Float32Array(Math.max(1,n)*15);let k=0;
-  for(const[pr,dx,dy]of lists)for(const q of pr){const c=rgbF(q.c);A[k++]=q.x0+dx;A[k++]=q.y0+dy;A[k++]=q.x1+dx;A[k++]=q.y1+dy;A[k++]=q.r;A[k++]=q.z;A[k++]=q.lift;A[k++]=q.f;A[k++]=c[0];A[k++]=c[1];A[k++]=c[2];A[k++]=q.sh;A[k++]=q.sd;A[k++]=q.t0??0;A[k++]=q.t1??1}
+  if(!G._A||G._A.length<n*15)G._A=new Float32Array(Math.max(16,n)*15);
+  const A=G._A;let k=0;const cx1=vx,cy1=vy,cx2=vx+vw,cy2=vy+vh;
+  /* 只把落在当前视口内的图元塞进实例数组：看一小块就只画一小块，平移/缩放都便宜 */
+  for(const[pr,dx,dy]of lists)for(const q of pr){const r=q.r,ax=q.x0+dx,bx=q.x1+dx,ay=q.y0+dy,by=q.y1+dy;
+    if((ax<bx?ax:bx)-r>cx2||(ax>bx?ax:bx)+r<cx1||(ay<by?ay:by)-r>cy2||(ay>by?ay:by)+r<cy1)continue;
+    const c=rgbF(q.c);A[k++]=ax;A[k++]=ay;A[k++]=bx;A[k++]=by;A[k++]=r;A[k++]=q.z;A[k++]=q.lift;A[k++]=q.f;A[k++]=c[0];A[k++]=c[1];A[k++]=c[2];A[k++]=q.sh;A[k++]=q.sd;A[k++]=q.t0??0;A[k++]=q.t1??1}
+  n=k/15;
   glTargets(W,H);gl.viewport(0,0,W,H);
-  gl.useProgram(G.p1);gl.bindVertexArray(G.vao);gl.bindBuffer(gl.ARRAY_BUFFER,G.ib);gl.bufferData(gl.ARRAY_BUFFER,A,gl.STREAM_DRAW);
+  gl.useProgram(G.p1);gl.bindVertexArray(G.vao);gl.bindBuffer(gl.ARRAY_BUFFER,G.ib);gl.bufferData(gl.ARRAY_BUFFER,A.subarray(0,k),gl.STREAM_DRAW);
   const U=(p,nm)=>gl.getUniformLocation(p,nm);
   gl.uniform4f(U(G.p1,'u_view'),vx,vy,vw,vh);gl.uniform1f(U(G.p1,'u_px'),mmpx);gl.uniform2f(U(G.p1,'u_size'),W,H);gl.uniform1f(U(G.p1,'u_hasMask'),hasMask);
   gl.uniform1f(U(G.p1,'u_zmax'),ZMAX);gl.uniform1f(U(G.p1,'u_flip'),S.exp.flipY?-1:1);gl.uniform1f(U(G.p1,'u_nstr'),+S.exp.strength||1);
@@ -1539,10 +1542,8 @@ function rebuildView(ss){const w=cv.width/dpr,h=cv.height/dpr,rx=-V.ox/V.s,ry=-V
   const x0=Math.max(-pad,rx-mx),y0=Math.max(-pad,ry-my),x1=Math.min(S.W+pad,rx+rw+mx),y1=Math.min(S.H+pad,ry+rh+my);
   const rW=Math.max(1,x1-x0),rH=Math.max(1,y1-y0),ppm=Math.max(1,V.s*dpr),k=opt.normal?'n':'c';
   const pw=Math.max(8,Math.round(rW*ppm)),ph=Math.max(4,Math.round(rH*ppm));
-  viewClip={x0,y0,x1,y1};
   try{const t=renderRegion(x0,y0,rW,rH,pw,ph,ss,[k])[k];if(k==='n')vtileN=t;else{vtile=t;vtileN=null}vReg={rx:x0,ry:y0,rw:rW,rh:rH};vPPM=ppm;glErr=null}
-  catch(e){glErr=e.message;console.error(e);updateHint()}
-  finally{viewClip=null;}}
+  catch(e){glErr=e.message;console.error(e);updateHint()}}
 function rebuildTile(ppm,ss){const pw=Math.max(8,Math.round(S.W*ppm)),ph=Math.max(4,Math.round(S.H*ppm)),k=opt.normal?'n':'c';
   try{const t=renderRegion(0,0,S.W,S.H,pw,ph,ss,[k])[k];
     if(k==='n')tileN=t;else{tile=t;tileN=null}tilePPM=ppm;tileSS=ss;glErr=null}catch(e){glErr=e.message;console.error(e);updateHint()}}
