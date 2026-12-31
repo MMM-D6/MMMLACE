@@ -163,6 +163,7 @@ body.en .secnav-btn small{font-size:8px;color:var(--mu);font-weight:400}
     <div class="note">只读外轮廓。多个版片会一片一片列在下面，点一片就切到那一片单独编辑。</div>
     <div class="row r-piece"><button id="pieceOutline" style="flex:1">轮廓变结构线 Outline → lines</button></div>
     <div class="row r-piece"><button id="pieceExit" style="flex:1">退出版片模式 Exit</button><button id="pieceClear" style="flex:1">清除版片 Clear</button></div>
+    <div class="row r-piece"><span class="l">沿轮廓取段 mm</span><input type="number" id="edgeLenIn" min="0" step="1" placeholder="留空=两点"><button id="edgeSeg">取段 Pick</button></div>
     <div class="row r-piece"><label class="chk"><input type="checkbox" id="pieceMirror">没检测到对称片的，也额外导出一份镜像（成对的片会自动镜像）</label></div>
     <div id="pieceList" class="pclist"></div>
     <input type="file" id="dxfIn" accept=".dxf,.DXF" hidden>
@@ -353,7 +354,7 @@ function defState(){return{v:5,name:'lace',mode:'four',repeat:'straight',W:100,H
   ref:{x:0,y:0,w:100,op:0.5,show:true,top:true},
   paths:[],fills:[],motif:null,stamps:[],arrays:[],pieces:[],pieceActive:0,pieceDocs:{},unitDoc:null}}
 let S=defState();
-let arrayImgs={},selArray=null;
+let arrayImgs={},selArray=null,edgePick=null,edgePreview=null;
 function inferT(n){return(Math.hypot(n.ix-n.x,n.iy-n.y)<1e-6&&Math.hypot(n.ox-n.x,n.oy-n.y)<1e-6)?'corner':'smooth'}
 function migrate(o){const d=defState();const r=Object.assign(d,o);delete r.net;r.exp=Object.assign(defState().exp,o.exp||{});r.gauge=Object.assign(defState().gauge,o.gauge||{});
   r.sym=Object.assign(defState().sym,o.sym||{});r.style=Object.assign(defState().style,{color:(o.style&&o.style.color)||d.style.color},o.v>=4?o.style:{});r.fills=o.fills||[];r.pieces=o.pieces||[];r.pieceActive=o.pieceActive||0;r.pieceDocs=o.pieceDocs||{};r.unitDoc=o.unitDoc||null;r.arrays=o.arrays||[];r.stamps=(o.stamps||[]).map(st=>{if(st&&st.srcRef&&o.assets&&o.assets[st.srcRef]){const c=Object.assign({},st);c.src=o.assets[st.srcRef];delete c.srcRef;return c}return st});if((o.v||0)<5){if(r.gauge.thread==.5&&r.gauge.hook==1)r.gauge={thread:.3,hook:.75};for(const f of r.fills)delete f.cell}r.ref=Object.assign(defState().ref,o.ref||{});delete r.refData;
@@ -1496,7 +1497,7 @@ function renderRegion(rx,ry,rw,rh,pw,ph,ssWant,want=['c','n','h'],parts={}){cons
   /* 收集实例 */
   const vis=S.paths.filter(p=>p.visible),lists=[];let n=0;
   const hasMask=0;if(parts.prims){lists.push([parts.prims,0,0]);n+=parts.prims.length}
-  else{const _edit=interacting?editingPathIds():null;for(const p of vis){const lo=lineOff.get(p.id);const g=lo?(geoCache.get(p.id)||geom(p)):((_edit&&!_edit.has(p.id)&&geoCache.get(p.id))?geoCache.get(p.id):geom(p));if(!g.prims.length)continue;const ox=lo?lo[0]:0,oy=lo?lo[1]:0,bb=lo?{x1:g.bbox.x1+ox,y1:g.bbox.y1+oy,x2:g.bbox.x2+ox,y2:g.bbox.y2+oy}:g.bbox;for(const[dx,dy]of offsetsFor(bb,vx,vy,vw,vh)){lists.push([g.prims,dx+ox,dy+oy]);n+=g.prims.length}}
+  else{const _edit=interacting?editingPathIds():null;for(const p of vis){const lo=lineOff.get(p.id);const g=lo?(dragGeom.get(p.id)||geoCache.get(p.id)||geom(p)):((_edit&&!_edit.has(p.id)&&geoCache.get(p.id))?geoCache.get(p.id):geom(p));if(!g.prims.length)continue;const ox=lo?lo[0]:0,oy=lo?lo[1]:0,bb=lo?{x1:g.bbox.x1+ox,y1:g.bbox.y1+oy,x2:g.bbox.x2+ox,y2:g.bbox.y2+oy}:g.bbox;for(const[dx,dy]of offsetsFor(bb,vx,vy,vw,vh)){lists.push([g.prims,dx+ox,dy+oy]);n+=g.prims.length}}
     for(const f of S.fills){if(f.visible===false)continue;const g=(interacting&&fillCache.get(f.id))?fillCache.get(f.id):fillGeom(f);if(!g.prims.length)continue;const o=fillOff.get(f.id)||[0,0],bb={x1:g.bbox.x1+o[0],y1:g.bbox.y1+o[1],x2:g.bbox.x2+o[0],y2:g.bbox.y2+o[1]};for(const[dx,dy]of offsetsFor(bb,vx,vy,vw,vh)){lists.push([g.prims,dx+o[0],dy+o[1]]);n+=g.prims.length}}}
   if(!G._A||G._A.length<n*15)G._A=new Float32Array(Math.max(16,n)*15);
   const A=G._A;let k=0;const cx1=vx,cy1=vy,cx2=vx+vw,cy2=vy+vh;
@@ -1584,6 +1585,10 @@ function rebuildSilTile(){const W=S.W,H=S.H,key=scene().key+'|sv'+((typeof stamp
   /* 压平成单色剪影（保留形状的 alpha） */
   x.setTransform(1,0,0,1,0,0);x.globalCompositeOperation='source-in';x.fillStyle='#d7d0c4';x.fillRect(0,0,pw,ph);x.globalCompositeOperation='source-over';
   silTile=c;silKey=key;return c}
+function drawEdgePreview(){if(!edgePreview)return;const ep=edgePreview;ctx.save();ctx.lineWidth=3;ctx.strokeStyle='rgba(47,140,255,.9)';ctx.lineJoin=ctx.lineCap='round';
+  if(ep.s0!=null){ctx.beginPath();const steps=Math.max(2,Math.ceil(ep.L/1));for(let k=0;k<=steps;k++){const q=pointAtArc(ep.info,ep.s0+ep.dir*ep.L*k/steps),X=sX(q.x),Y=sY(q.y);k?ctx.lineTo(X,Y):ctx.moveTo(X,Y)}ctx.stroke();const a=pointAtArc(ep.info,ep.s0);ctx.fillStyle='#2f8cff';ctx.beginPath();ctx.arc(sX(a.x),sY(a.y),5,0,7);ctx.fill()}
+  else if(ep.hover){ctx.fillStyle='rgba(47,140,255,.75)';ctx.beginPath();ctx.arc(sX(ep.hover.x),sY(ep.hover.y),5,0,7);ctx.fill()}
+  ctx.restore()}
 function draw(){const w=cv.width/dpr,h=cv.height/dpr;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.globalAlpha=1;drawBg(w,h);
   const W=S.W,H=S.H,border=S.mode==='border',piece=S.mode==='piece';
   const img=opt.view==='struct'?null:(opt.normal?vtileN:vtile);/* 所有模式都用视窗贴片 */
@@ -1643,6 +1648,7 @@ function draw(){const w=cv.width/dpr,h=cv.height/dpr;ctx.setTransform(dpr,0,0,dp
     ctx.stroke();ctx.setLineDash([]);
     const f=p.nodes[0];if(p.nodes.length>=2&&Math.hypot(mouse.x-f.x,mouse.y-f.y)*V.s<8){ctx.strokeStyle='#ada393';ctx.beginPath();ctx.arc(sX(f.x),sY(f.y),7,0,6.283);ctx.stroke()}}mouse=mouse0}
   if(drag&&drag.type==='marquee'){const a=drag.start,b=drag.end;ctx.fillStyle='rgba(95,180,255,.08)';ctx.strokeStyle='#5fb4ff';ctx.lineWidth=1;ctx.setLineDash([4,3]);const rx=sX(Math.min(a.x,b.x)),ry=sY(Math.min(a.y,b.y)),rw=Math.abs(b.x-a.x)*V.s,rh=Math.abs(b.y-a.y)*V.s;ctx.fillRect(rx,ry,rw,rh);ctx.strokeRect(rx+.5,ry+.5,rw,rh);ctx.setLineDash([])}
+  drawEdgePreview();
   drawStampSel();
   drawStitchOverlay();
   const symShow=pickCenter?S.sym:(targets()[0]?.sym||S.sym);
@@ -1739,6 +1745,12 @@ const HINTS={
 function updateHint(){$('#hint').textContent=glErr?('渲染出错：'+glErr):refMoving?'拖动底图：在画布上拖动来移动描图底图，再点一次「拖动底图」结束':pickCenter?'点击画布设定对称中心（Esc 取消）':HINTS[tool];const tn=HINTS[tool].split('·')[0].trim();$('#stTool').textContent=(typeof i18nText==='function'&&opt.lang==='en')?i18nText(tn):tn}
 
 cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const pt=toMM(e);mouse=pt;
+  if(edgePick&&e.button===0){const info=outlineArc();if(!info){edgePick=null;edgePreview=null;toast(L('先进入版片并有轮廓','Enter a piece with an outline'));return}const pr=projOutline(info,pt);
+    if(!edgePick.start){edgePick.start=pr;toast(edgePick.len>0?L('移动决定方向，点一下确认','Move to aim, click to confirm'):L('点第二点定终点','Click the end point'));schedule();return}
+    const s0=edgePick.start.s;let d=(((pr.s-s0)%info.per)+info.per)%info.per,dir=d<=info.per/2?1:-1,Ln=edgePick.len>0?edgePick.len:(dir>0?d:info.per-d);Ln=Math.max(1,Math.min(Ln,info.per-0.01));
+    const sub=arcSub(info,s0,Ln,dir);hist();const nodes=sub.map(q=>({x:q.x,y:q.y,ix:q.x,iy:q.y,ox:q.x,oy:q.y,t:'corner'}));
+    const np=newPath(nodes,false,{name:L('轮廓段 ','Edge ')+fmt(Ln)+'mm',sym:{type:'none',n:6,cx:S.W/2,cy:S.H/2}});
+    sel=new Set([np.id]);selNode=null;edgePick=null;edgePreview=null;invalidate();syncPanel();updateHint();toast(L('已生成 ','Made ')+fmt(Ln)+'mm '+L('轮廓结构线','edge line'));return}
   if(refMoving&&refImg&&e.button===0){hist();drag={type:'ref',start:pt,ox:S.ref.x,oy:S.ref.y};return}
   if(pickCenter&&e.button===0){hist();setSym({cx:+pt.x.toFixed(2),cy:+pt.y.toFixed(2)});pickCenter=false;updateCursor();updateHint();return}
   if(e.button===1||spaceDown||tool==='hand'){drag={type:'pan',sx:e.clientX,sy:e.clientY,ox:V.ox,oy:V.oy};cv.style.cursor='grabbing';return}
@@ -1805,8 +1817,9 @@ function applyMarquee(){const d=drag,x1=Math.min(d.start.x,d.end.x),x2=Math.max(
     if(hit)(d.grp?groupIds(p):[p.id]).forEach(i=>ns.add(i))}sel=ns}
 let lastDupFills=null;
 const fillSnap=list=>list.map(f=>({id:f.id,seed:{...f.seed}}));
-function startMove(pt,snap,pushed){drag={type:'move',start:pt,snap,pushed,orig:targets().map(q=>({id:q.id,nodes:clone(q.nodes),cx:q.sym.cx,cy:q.sym.cy})),fills:fillSnap(pushed&&lastDupFills?lastDupFills:fillsFollowing(sel)),weld:weldSnap(sel)};lastDupFills=null;interacting=true}
+function startMove(pt,snap,pushed){drag={type:'move',start:pt,snap,pushed,orig:targets().map(q=>({id:q.id,nodes:clone(q.nodes),cx:q.sym.cx,cy:q.sym.cy})),fills:fillSnap(pushed&&lastDupFills?lastDupFills:fillsFollowing(sel)),weld:weldSnap(sel)};lastDupFills=null;interacting=true;dragGeom.clear();try{for(const q of targets())dragGeom.set(q.id,geom(q))}catch(e){}}
 cv.addEventListener('pointermove',e=>{const pt=toMM(e);mouse=pt;$('#stPos').textContent=`x ${pt.x.toFixed(2)}  y ${pt.y.toFixed(2)} mm`;
+  if(edgePick){const info=outlineArc();if(info){const pr=projOutline(info,pt);if(!edgePick.start){edgePreview={info,hover:pr};$('#hint').textContent=L('沿轮廓取段：点轮廓定起点','Edge segment: click outline to set start')}else{const s0=edgePick.start.s;let d=(((pr.s-s0)%info.per)+info.per)%info.per,dir=d<=info.per/2?1:-1,Ln=edgePick.len>0?edgePick.len:(dir>0?d:info.per-d);edgePreview={info,s0,L:Ln,dir};$('#hint').textContent=L('沿轮廓取段：','Edge: ')+fmt(Ln)+' mm'}schedule()}return}
   if(!drag&&tool==='select'&&!spaceDown){const hx=hitXf(e);cv.style.cursor=hx?(hx.kind==='rot'?'alias':XF_CUR[''+hx.h.i+hx.h.j]):'default'}
   if(!drag&&tool==='stitch'){const h=hitStitch(pt);if(JSON.stringify(h)!==JSON.stringify(hoverSt)){hoverSt=h;schedule()}return}
   if(!drag){if(tool==='pen'||tool==='curv'){hoverSnap=(drawing||e.shiftKey)?snapTarget(pt,drawing):null;hoverAnc=(!drawing&&!e.shiftKey)?hitAnchor(pt,S.paths.filter(q=>q.visible&&!sel.has(q.id))):null;hoverLine=(!drawing&&!e.shiftKey&&!hoverAnc)?hitLine(pt):null;if(hoverLine&&sel.has(hoverLine.id))hoverLine=null;schedule()}else if(hoverSnap||hoverLine||hoverAnc){hoverSnap=hoverLine=hoverAnc=null;schedule()}return}
@@ -1839,7 +1852,7 @@ cv.addEventListener('pointermove',e=>{const pt=toMM(e);mouse=pt;$('#stPos').text
   else if(drag.type==='ellipse'){let x0=drag.start.x,y0=drag.start.y,rx=Math.abs(pt.x-x0),ry=Math.abs(pt.y-y0);if(e.shiftKey)rx=ry=Math.max(rx,ry);
     let cx,cy;if(e.altKey){cx=x0;cy=y0}else{rx/=2;ry/=2;cx=x0+Math.sign(pt.x-x0||1)*rx;cy=y0+Math.sign(pt.y-y0||1)*ry}p.nodes=ellipseNodes(cx,cy,Math.max(rx,.01),Math.max(ry,.01))}
   invalidate()});
-cv.addEventListener('pointerup',e=>{if(!drag)return;const d=drag;drag=null;fillOff.clear();lineOff.clear();
+cv.addEventListener('pointerup',e=>{if(!drag)return;const d=drag;drag=null;fillOff.clear();lineOff.clear();dragGeom.clear();
   if(d.type&&d.type.indexOf('stamp')===0)autosave();
   if(d.type==='ellipse'){const p=getPath(d.pid);const pt=toMM(e);if(Math.hypot(pt.x-d.start.x,pt.y-d.start.y)<.3)p.nodes=ellipseNodes(d.start.x,d.start.y,2,2)}
   updateCursor();invalidate();syncPanel()});
@@ -1872,6 +1885,7 @@ cv.addEventListener('contextmenu',e=>{e.preventDefault();const pen=(tool==='pen'
     [L('曲线点 Curve point','Curve point'),()=>applyNodeType('curve')],
     [L('直线点 Straight point','Straight point'),()=>applyNodeType('corner')],
     [L('断开此处连接 Disconnect','Disconnect'),()=>{hist();for(const k of selNodes){const sp=k.lastIndexOf('|'),p=getPath(k.slice(0,sp)),i=+k.slice(sp+1);if(p&&p.nodes[i])p.nodes[i].dc=1}invalidate()}],
+    [L('在此断开成两段 Split here','Split into two here'),()=>{const k=[...selNodes][0];if(!k)return;const sp=k.lastIndexOf('|');splitPathAt(k.slice(0,sp),+k.slice(sp+1))}],
     [L('重新连接 Reconnect','Reconnect'),()=>{hist();for(const k of selNodes){const sp=k.lastIndexOf('|'),p=getPath(k.slice(0,sp)),i=+k.slice(sp+1);if(p&&p.nodes[i])delete p.nodes[i].dc}invalidate()}],
     [L('删除这些点 Delete points','Delete points'),()=>deleteSelNodes()]];}
   else if(sel.size){items=[
@@ -1918,6 +1932,7 @@ function transformSel(fn){if(!sel.size)return;hist();const c=selBBoxCenter();con
 
 window.addEventListener('keydown',e=>{const k=e.key.toLowerCase(),m=e.ctrlKey||e.metaKey;
   if(e.target.matches('input,select,textarea')){if(k==='enter')e.target.blur();return}
+  if(k==='escape'&&edgePick){edgePick=null;edgePreview=null;updateHint();schedule();return}
   if($('#exportDlg').open)return;
   if(m&&k==='z'){e.preventDefault();e.shiftKey?redo():undo();return}
   if(m&&k==='y'){e.preventDefault();redo();return}
@@ -2003,6 +2018,7 @@ function fillsFollowing(ids){const out=[];if(!ids.size)return out;
     if(tot&&match/tot>=.5&&seen.size)out.push(f)}return out}
 const fillOff=new Map();/* 拖动时填充先整体平移显示，松手再重新计算 */
 const lineOff=new Map();/* 拖动时被移动的线也整体平移显示（用缓存 prims），不重建几何 */
+const dragGeom=new Map();/* 拖动开始时快照的原始几何，避免几何被重算成移动后位置再叠偏移（双重偏移） */
 /* 区域的半透明标记（结构线视图和填充工具下显示） */
 function fillMaskCanvas(f){const R=regionOf(f);if(!R.n)return null;if(f._mc&&f._mck===f._rk)return f._mc;const{gx,gy}=R.M,c=mkCanvas(gx,gy),x=c.getContext('2d'),id=x.createImageData(gx,gy),d=id.data;
   for(let i=0;i<gx*gy;i++)if(R.mask[i]){d[i*4]=240;d[i*4+1]=160;d[i*4+2]=64;d[i*4+3]=255}x.putImageData(id,0,0);
@@ -2315,6 +2331,7 @@ $$('[data-mode]').forEach(b=>b.addEventListener('click',()=>{if(S.mode==='piece'
 $('#dxfLoad').onclick=()=>$('#dxfIn').click();
 $('#dxfIn').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{importPiece(r.result,parseFloat($('#dxfScale').value)||1)}catch(err){toast('DXF 解析失败：'+err.message)}};r.readAsText(f);e.target.value=''};
 $('#pieceEnter').onclick=enterPiece;$('#pieceExit').onclick=exitPiece;$('#pieceOutline').onclick=outlineToStructure;
+$('#edgeSeg').onclick=()=>{if(S.mode!=='piece'){toast(L('先进入某一版片','Enter a piece first'));return}edgePick={start:null,len:parseFloat($('#edgeLenIn').value)||0};edgePreview=null;toast(L('点轮廓定起点','Click the outline to set start'));updateHint()};
 $('#pieceClear').onclick=()=>{if(confirm('清除所有版片？（撤销可恢复）'))clearPiece()};
 $('#pieceMirror').addEventListener('change',e=>{S.exp.mirror=e.target.checked;autosave()});
 $('#pieceList').addEventListener('click',e=>{const b=e.target.closest('[data-pc]');if(b)switchPiece(+b.dataset.pc)});
@@ -2498,7 +2515,12 @@ async function exportAllPieces(dir){const vis=S.pieces.map((p,i)=>({p,i})).filte
     for(const[k,c]of files){$('#exStatus').textContent=`正在导出 ${++n}/${tot}：${p.name} ${k}…`;await new Promise(r=>setTimeout(r));await writeHandle(await sub.getFileHandle(`${base}_${k}.png`,{create:true}),await pngBlob(c,p.w,p.h))}
     if(p.hasMirror||S.exp.mirror){const mn=cleanName(p.mirrorName||(p.name+' 镜像'))||(nm+'_m'),mbase=`${mn}_${fmt(p.w)}x${fmt(p.h)}mm`,msub=await dir.getDirectoryHandle(mn,{create:true});
       for(const[k,c]of files){$('#exStatus').textContent=`正在导出 ${++n}/${tot}：${mn} ${k}…`;await new Promise(r=>setTimeout(r));await writeHandle(await msub.getFileHandle(`${mbase}_${k}.png`,{create:true}),await pngBlob(mirrorCanvas(c,k==='normal'),p.w,p.h))}}}
-  $('#exStatus').textContent=`已导出 ${vis.length} 片版片（共 ${n} 张贴图）到文件夹「${dir.name}」，每片一个子文件夹。`;toast('全部版片导出完成')}
+  /* 对位表：每片在 DXF/CLO 2D 坐标里的放置矩形（含 2mm pad），贴图本身是真实毫米尺寸，照数值放即对齐 */
+  try{const rows=[['名称 Name','宽 W(mm)','高 H(mm)','X(mm)','Y(mm)','备注 Note']];
+    for(const p of S.pieces){const c=p.clo||{x:'',y:'',w:fmt(p.w),h:fmt(p.h)};rows.push([cleanName(p.name)||p.id,c.w,c.h,c.x,c.y,p.hidden?'镜像片 mirror':(p.hasMirror?'有镜像 has mirror':'')])}
+    const csv='\ufeff'+rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');
+    await writeHandle(await dir.getFileHandle('版片对位表 placement.csv',{create:true}),new Blob([csv],{type:'text/csv'}));}catch(e){}
+  $('#exStatus').textContent=`已导出 ${vis.length} 片版片（共 ${n} 张贴图）到文件夹「${dir.name}」，每片一个子文件夹；另有「版片对位表 placement.csv」记录每片在 2D 版片窗里的位置和尺寸。`;toast('全部版片导出完成（含对位表）')}
 
 if(!window.showDirectoryPicker){$('#exSaveDir').style.display='none';$('#exDownload').classList.add('primary')}
 $('#exSaveDir').onclick=async()=>{if(!EX)return;const base=exBase(),list=exList();
@@ -2583,7 +2605,10 @@ function importPiece(text,userScale){const d=parseDXF(text);if(!d.loops.length){
     for(const q of pts){if(q.x<x1)x1=q.x;if(q.y<y1)y1=q.y;if(q.x>x2)x2=q.x;if(q.y>y2)y2=q.y}
     const pad=2,loop=pts.map(q=>({x:q.x-x1+pad,y:q.y-y1+pad}));
     const baselines=(l.baselines||[]).map(poly=>poly.map(q=>({x:q.x*sc-x1+pad,y:-q.y*sc-y1+pad})));
-    return{id:uid(),name:'版片 '+(k+1),loops:[loop],baselines,w:x2-x1+pad*2,h:y2-y1+pad*2}});
+    /* 原始 DXF/CLO 2D 坐标（Y 向上，未翻转）：记录贴图在版片窗里的放置矩形（含 2mm pad），方便回 CLO 精确对位 */
+    let rx1=1/0,ry1=1/0,rx2=-1/0,ry2=-1/0;for(const q of l.pts){const X=q.x*sc,Y=q.y*sc;if(X<rx1)rx1=X;if(Y<ry1)ry1=Y;if(X>rx2)rx2=X;if(Y>ry2)ry2=Y}
+    const clo={x:+(rx1-pad).toFixed(2),y:+(ry1-pad).toFixed(2),w:+(rx2-rx1+pad*2).toFixed(2),h:+(ry2-ry1+pad*2).toFixed(2)};
+    return{id:uid(),name:'版片 '+(k+1),loops:[loop],baselines,clo,w:x2-x1+pad*2,h:y2-y1+pad*2}});
   pairMirrors(pieces);pieces.forEach(p=>p.thumb=pieceThumb(p));
   const nMir=pieces.filter(p=>p.hasMirror).length,nVis=pieces.filter(p=>!p.hidden).length;
   hist();stashUnit();S.pieces=pieces;S.pieceDocs={};S.pieceActive=0;loadPieceActive();
@@ -2614,6 +2639,17 @@ function outlineToStructure(){const lp=activeLoops();if(!lp){toast('先导入版
   for(const loop of lp){const sp=simplifyRDP(loop,eps);const nodes=sp.map(q=>({x:q.x,y:q.y,ix:q.x,iy:q.y,ox:q.x,oy:q.y,t:'corner'}));
     const p=newPath(nodes,true,{name:'版片轮廓 Outline',sym:{type:'none',n:6,cx:S.W/2,cy:S.H/2}});ns.push(p.id)}
   sel=new Set(ns);sceneVer++;invalidate();syncPanel();toast('版片轮廓已变成结构线，可选做法转化，或在里面填充')}
+/* ---- 沿轮廓按弧长取段 / 断开结构线 ---- */
+function outlineArc(){const lp=activeLoops();if(!lp||!lp[0]||lp[0].length<2)return null;const pts=lp[0],n=pts.length,cum=[0];for(let i=1;i<=n;i++)cum.push(cum[i-1]+Math.hypot(pts[i%n].x-pts[i-1].x,pts[i%n].y-pts[i-1].y));return{pts,cum,per:cum[n],n}}
+function projOutline(info,pt){let best=null;const{pts,cum,n}=info;for(let i=0;i<n;i++){const a=pts[i],b=pts[(i+1)%n],dx=b.x-a.x,dy=b.y-a.y,L2=dx*dx+dy*dy||1e-9;let t=((pt.x-a.x)*dx+(pt.y-a.y)*dy)/L2;t=Math.max(0,Math.min(1,t));const x=a.x+dx*t,y=a.y+dy*t,d=Math.hypot(pt.x-x,pt.y-y);if(!best||d<best.d)best={d,x,y,s:cum[i]+Math.sqrt(L2)*t}}return best}
+function pointAtArc(info,s){const{pts,cum,per,n}=info;s=((s%per)+per)%per;let i=0;while(i<n&&cum[i+1]<s)i++;const a=pts[i],b=pts[(i+1)%n],seg=(cum[i+1]-cum[i])||1,t=(s-cum[i])/seg;return{x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t}}
+function arcSub(info,s0,Ln,dir){const out=[],steps=Math.max(2,Math.ceil(Ln/1.0));for(let k=0;k<=steps;k++)out.push(pointAtArc(info,s0+dir*Ln*k/steps));return simplifyRDP(out,0.35)}
+function splitPathAt(pid,idx){const p=getPath(pid);if(!p)return;const n=p.nodes.length;if(n<3){toast(L('点太少，断不开','Too few points to split'));return}hist();
+  const mk=(nds)=>{const np=newPath(nds.map(clone),false,{name:p.name,color:p.color,sheen:p.sheen,yarn:p.yarn,thick:p.thick,sym:clone(p.sym)});if(p.row){np.row=clone(p.row);delete np.row.base}if(p.ss!=null)np.ss=p.ss;if(p.vary!=null)np.vary=p.vary;if(p.prof){np.prof=p.prof;np.profZ=p.profZ}return np};
+  const i=S.paths.indexOf(p);S.paths.splice(i,1);
+  if(p.closed){const order=[];for(let k=0;k<=n;k++)order.push(p.nodes[(idx+k)%n]);mk(order)}
+  else{if(idx<=0||idx>=n-1){S.paths.splice(i,0,p);toast(L('这个点在线头，断不开（选中间的点）','Pick a middle point to split'));return}mk(p.nodes.slice(0,idx+1));mk(p.nodes.slice(idx))}
+  sel.clear();selNode=null;selNodes.clear();invalidate();syncPanel();toast(L('已在此断开成两段','Split into two'))}
 /* ---- 裁剪 / 掩膜 / 叠加 ---- */
 function tracePiece(ctx,map){const lp=activeLoops();if(!lp)return false;ctx.beginPath();for(const loop of lp){loop.forEach((q,i)=>{const[X,Y]=map(q.x,q.y);i?ctx.lineTo(X,Y):ctx.moveTo(X,Y)});ctx.closePath()}return true}
 /* 导出：把画布按版片轮廓裁剪（外面透明） */
@@ -2825,7 +2861,7 @@ function selectionToSrcData(){const d=grabSelection();if(!d)return null;const pr
   if(!isFinite(bx1))return null;const mg=0.4;bx1-=mg;by1-=mg;bx2+=mg;by2+=mg;const w=bx2-bx1,h=by2-by1,px=1024,pxW=Math.max(1,Math.round(px*w/Math.max(w,h))),pxH=Math.max(1,Math.round(px*h/Math.max(w,h)));
   try{const rr=renderRegion(bx1,by1,w,h,pxW,pxH,2,['c'],{prims});return{src:rr.c.toDataURL(),ar:w/h,w}}catch(e){return null}}
 
-window.__lace={importPiece,addStamp,arrayInstances,loadArrays,selectionToSrcData,get arrays(){return S.arrays},importStampFiles,composeStamps,get stamps(){return S.stamps},get selStamp(){return selStamp},set selStamp(v){selStamp=v},switchPiece,enterPiece,exitPiece,parseDXF,activeLoops,get LIB(){return LIB},saveToLibrary,insertLib,convertPath,fillGeom,regionOf,get selFill(){return selFill},get selNode(){return selNode},set selNode(v){selNode=v},selFills,LT_THUMB,FT_THUMB,scene,get selSt(){return selSt},set selSt(v){selSt=v},geom,addRowAbove,startRound,rowStats,stSetType,hitStitch,stitchDown,get sel(){return sel},set sel(v){sel=v},ST_THUMB,V,get S(){return S},set S(v){S=v},migrate,afterLoad,fit,openExport,renderRegion,runChecks,setTool,invalidate};
+window.__lace={importPiece,addStamp,startMove,get dragGeom(){return dragGeom},splitPathAt,outlineArc,arcSub,pointAtArc,get getPath(){return getPath},arrayInstances,loadArrays,selectionToSrcData,get arrays(){return S.arrays},importStampFiles,composeStamps,get stamps(){return S.stamps},get selStamp(){return selStamp},set selStamp(v){selStamp=v},switchPiece,enterPiece,exitPiece,parseDXF,activeLoops,get LIB(){return LIB},saveToLibrary,insertLib,convertPath,fillGeom,regionOf,get selFill(){return selFill},get selNode(){return selNode},set selNode(v){selNode=v},selFills,LT_THUMB,FT_THUMB,scene,get selSt(){return selSt},set selSt(v){selSt=v},geom,addRowAbove,startRound,rowStats,stSetType,hitStitch,stitchDown,get sel(){return sel},set sel(v){sel=v},ST_THUMB,V,get S(){return S},set S(v){S=v},migrate,afterLoad,fit,openExport,renderRegion,runChecks,setTool,invalidate};
 </script>
 
 <script>
