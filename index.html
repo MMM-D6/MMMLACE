@@ -1012,10 +1012,12 @@ function startRound(cx,cy,t='sc',n=8){const hk=gaugeOf().hk,R0=hk*.75;
 /* ============ 区域填充：在结构线围出来的区域里织网或钩实心 ============
    区域按单元的周期计算（跨过单元边界也连得上），网格大小自动调成能整除单元，重复时不错位。 */
 const maskC={key:'',walls:null,gx:0,gy:0,res:1};
-function wallMask(){const sc=scene();const sv=(typeof stampVer!=='undefined')?stampVer:0,mkey=sc.key+'|sv'+sv;if(maskC.key===mkey)return maskC;const W=S.W,H=S.H,res=Math.max(.04,Math.max(W,H)/2000),gx=Math.ceil(W/res),gy=Math.ceil(H/res);
+function wallMask(){const sc=scene();const sv=(typeof stampVer!=='undefined')?stampVer:0,mkey=sc.key+'|sv'+sv;if(maskC.key===mkey)return maskC;const W=S.W,H=S.H,
+  /* 分辨率按面积定（上限约 600 万格控内存）：细长的大版片不再被长边拖成粗网格，细小纹样也能漫满填充 */
+  res=Math.max(.04,Math.sqrt(W*H/6e6)),gx=Math.ceil(W/res),gy=Math.ceil(H/res);
   const c=mkCanvas(gx,gy),x=c.getContext('2d');x.lineCap='round';x.lineJoin='round';x.strokeStyle='#000';x.setTransform(gx/W,0,0,gy/H,0,0);
   /* 墙只作防漏栅栏：宽度主要由分辨率下限决定，纱线系数调小，避免粗线把可填充区域往里挤出一圈空白；填充漫到轮廓中线、钻到轮廓下面（轮廓在上层会盖住），任何粗细都能无缝贴边 */
-  for(const L of sc.lines){x.lineWidth=Math.max(res*2.6,yarnOf(L.p).r*0.9);for(const[dx,dy]of offsetsFor(L.bb,0,0,W,H)){x.beginPath();L.pts.forEach((q,i)=>i?x.lineTo(q.x+dx,q.y+dy):x.moveTo(q.x+dx,q.y+dy));if(L.closed)x.closePath();x.stroke()}}
+  for(const L of sc.lines){x.lineWidth=Math.max(res*2.2,yarnOf(L.p).r*0.9);for(const[dx,dy]of offsetsFor(L.bb,0,0,W,H)){x.beginPath();L.pts.forEach((q,i)=>i?x.lineTo(q.x+dx,q.y+dy):x.moveTo(q.x+dx,q.y+dy));if(L.closed)x.closePath();x.stroke()}}
   if(S.mode==='piece'&&activeLoops()){x.lineWidth=Math.max(res*2.2,.3);for(const loop of activeLoops()){x.beginPath();loop.forEach((q,i)=>i?x.lineTo(q.x,q.y):x.moveTo(q.x,q.y));x.closePath();x.stroke()}}
   /* PNG 素材的 alpha 轮廓也当作墙，这样素材和手画线之间能围出可填充的区域 */
   for(const st of(S.stamps||[])){const im=stampImgs[st.id];if(!im||!im.complete||!im.width)continue;const sh=stampH(st),bb={x1:st.x-sh,y1:st.y-sh,x2:st.x+st.w+sh,y2:st.y+sh+sh};/* 素材 alpha 当墙：填充避让素材（含版片模式） */
