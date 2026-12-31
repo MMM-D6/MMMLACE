@@ -1011,7 +1011,7 @@ function wallMask(){const sc=scene();const sv=(typeof stampVer!=='undefined')?st
   for(const L of sc.lines){x.lineWidth=Math.max(res*2.2,yarnOf(L.p).r*2.6);for(const[dx,dy]of offsetsFor(L.bb,0,0,W,H)){x.beginPath();L.pts.forEach((q,i)=>i?x.lineTo(q.x+dx,q.y+dy):x.moveTo(q.x+dx,q.y+dy));if(L.closed)x.closePath();x.stroke()}}
   if(S.mode==='piece'&&activeLoops()){x.lineWidth=Math.max(res*2.2,.3);for(const loop of activeLoops()){x.beginPath();loop.forEach((q,i)=>i?x.lineTo(q.x,q.y):x.moveTo(q.x,q.y));x.closePath();x.stroke()}}
   /* PNG 素材的 alpha 轮廓也当作墙，这样素材和手画线之间能围出可填充的区域 */
-  if(S.mode!=='piece')for(const st of(S.stamps||[])){const im=stampImgs[st.id];if(!im||!im.complete||!im.width)continue;const sh=stampH(st),bb={x1:st.x-sh,y1:st.y-sh,x2:st.x+st.w+sh,y2:st.y+sh+sh};
+  for(const st of(S.stamps||[])){const im=stampImgs[st.id];if(!im||!im.complete||!im.width)continue;const sh=stampH(st),bb={x1:st.x-sh,y1:st.y-sh,x2:st.x+st.w+sh,y2:st.y+sh+sh};/* 素材 alpha 当墙：填充避让素材（含版片模式） */
     for(const[dx,dy]of offsetsFor(bb,0,0,W,H)){x.save();x.translate(st.x+dx+st.w/2,st.y+dy+sh/2);if(st.rot)x.rotate(st.rot*Math.PI/180);if(st.fh||st.fv)x.scale(st.fh?-1:1,st.fv?-1:1);x.drawImage(im,-st.w/2,-sh/2,st.w,sh);x.restore();}}
   const d=x.getImageData(0,0,gx,gy).data,walls=new Uint8Array(gx*gy);for(let i=0;i<walls.length;i++)walls[i]=d[i*4+3]>60?1:0;
   Object.assign(maskC,{key:mkey,walls,gx,gy,res});return maskC}
