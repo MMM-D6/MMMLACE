@@ -858,10 +858,10 @@ function embFill(f,env,Y,out){const prm=embPrm(Y),rng=rnd(hashStr(f.id||'x')),e=
       let ax=mx+ox+ux*fw,ay=my+oy+uy*fw,bx=mx-ox+ux*fw,by=my-oy+uy*fw;if(!inside(ax,ay)){ax=mx+ox;ay=my+oy}if(!inside(bx,by)){bx=mx-ox;by=my-oy}
       ST(x0,y0,ax,ay,satW,row%2?.03:0,.12,F_STR);ST(x1,y1,bx,by,satW,row%2?0:.03,.12,F_STR)})}
   else if(ft==='e_radial'){const F={x:f.seed.x,y:f.seed.y};radialFillR(bb,inside,F,sp,(xo,yo,xi,yi)=>satinRow(xo,yo,xi,yi,satW,len=>liftS(len)+.12*Math.min(1,len/2),F_STR))}
-  else if(ft==='e_contour'){const DD=env.dist(),{D,gx,gy,res,mx}=DD;
+  else if(ft==='e_contour'){const DD=env.dist(),{D,gx,gy,res,mx}=DD,ox=DD.ox||0,oy=DD.oy||0;
     for(let lv=sp*.6,cnt=0;lv<mx-sp*.1&&cnt<400;lv+=sp,cnt++){const used=new Set();
       for(let j=1;j<gy-1;j++)for(let i=1;i<gx-1;i++){const d=D[j*gx+i];if(d<lv-res*.7||d>lv+res*.7||!d)continue;
-        const x=(i+.5)*res,y=(j+.5)*res,qk=Math.round(x/sl)+','+Math.round(y/sl)+','+Math.round(lv/sp);if(used.has(qk))continue;used.add(qk);
+        const x=ox+(i+.5)*res,y=oy+(j+.5)*res,qk=Math.round(x/sl)+','+Math.round(y/sl)+','+Math.round(lv/sp);if(used.has(qk))continue;used.add(qk);
         const gxv=D[j*gx+i+1]-D[j*gx+i-1],gyv=D[(j+1)*gx+i]-D[(j-1)*gx+i],l=Math.hypot(gxv,gyv)||1,tx=-gyv/l,ty=gxv/l;
         ST(x-tx*sl*.42,y-ty*sl*.42,x+tx*sl*.42,y+ty*sl*.42,satW,0,.05,F_STR)}}}
   else if(ft==='e_seed'||ft==='e_scatter'){const gy=sl;let row=0;
@@ -1054,6 +1054,34 @@ function inscribedDia(R){const{gx,gy,res}=R.M,m=R.mask;if(R.n*res*res>900)return
   let mx=0;while(h<t){const i=Q[h++],x=i%W,y=(i-x)/W;for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const X=x+dx,Y2=y+dy;if(X<0||Y2<0||X>=W||Y2>=H)continue;const k=X+Y2*W;if(d[k]<0){d[k]=d[i]+1;if(d[k]>mx)mx=d[k];Q[t++]=k}}}
   return mx*2*res*.85}
 function regionInside(R){const{gx,gy,res}=R.M;return(x,y)=>{if(S.mode==='border'&&(y<0||y>=S.H))return false;const[cx,cy]=canon(x,y);const i=Math.min(gx-1,Math.floor(cx/res)),j=Math.min(gy-1,Math.floor(cy/res));return!!R.mask[i+j*gx]}}
+/* 局部精细区域：在这块填充自己的小范围里，用细得多的网格（约0.05mm）重算 inside/距离场。
+   全局网格在大版片上很粗（填充边缘有台阶、留缝），这里只在填充附近细分，边缘平滑且不占全局内存。
+   仅用于扫描类刺绣填充（缎面/放射/塔塔米等）；拼接到单元边界（R.open）或太大就返回 null 回退到粗网格。 */
+function fineRegion(f,R){
+  if(R.open)return null;const bb0=regionBBox(R);if(!(bb0.x1>bb0.x0+.1&&bb0.y1>bb0.y0+.1))return null;
+  const pad=1.2,x0=bb0.x0-pad,y0=bb0.y0-pad,w=(bb0.x1-bb0.x0)+pad*2,h=(bb0.y1-bb0.y0)+pad*2;
+  const fres=Math.max(.05,Math.sqrt(w*h/2e6)),gx=Math.ceil(w/fres),gy=Math.ceil(h/fres);
+  if(gx*gy>2.2e6||gx<4||gy<4)return null;
+  const c=mkCanvas(gx,gy),cx=c.getContext('2d');cx.lineCap='round';cx.lineJoin='round';cx.strokeStyle='#000';cx.setTransform(gx/w,0,0,gy/h,-x0*gx/w,-y0*gy/h);
+  const sc=scene(),W=S.W,H=S.H;
+  for(const Ln of sc.lines){cx.lineWidth=Math.max(fres*2.2,yarnOf(Ln.p).r*0.9);for(const[dx,dy]of offsetsFor(Ln.bb,0,0,W,H)){cx.beginPath();Ln.pts.forEach((q,i)=>i?cx.lineTo(q.x+dx,q.y+dy):cx.moveTo(q.x+dx,q.y+dy));if(Ln.closed)cx.closePath();cx.stroke()}}
+  if(S.mode==='piece'&&activeLoops())for(const loop of activeLoops()){cx.lineWidth=Math.max(fres*2.2,.3);cx.beginPath();loop.forEach((q,i)=>i?cx.lineTo(q.x,q.y):cx.moveTo(q.x,q.y));cx.closePath();cx.stroke()}
+  for(const st of(S.stamps||[])){const im=stampImgs[st.id];if(!im||!im.complete||!im.width)continue;const sh=stampH(st),sbb={x1:st.x-sh,y1:st.y-sh,x2:st.x+st.w+sh,y2:st.y+sh+sh};
+    for(const[dx,dy]of offsetsFor(sbb,0,0,W,H)){cx.save();cx.translate(st.x+dx+st.w/2,st.y+dy+sh/2);if(st.rot)cx.rotate(st.rot*Math.PI/180);if(st.fh||st.fv)cx.scale(st.fh?-1:1,st.fv?-1:1);cx.drawImage(im,-st.w/2,-sh/2,st.w,sh);cx.restore()}}
+  const d=cx.getImageData(0,0,gx,gy).data,walls=new Uint8Array(gx*gy);for(let i=0;i<walls.length;i++)walls[i]=d[i*4+3]>60?1:0;
+  const[sxw,syw]=canon(f.seed.x,f.seed.y);let si=Math.floor((sxw-x0)/fres),sj=Math.floor((syw-y0)/fres);if(si<0||sj<0||si>=gx||sj>=gy)return null;
+  let i0=si+sj*gx;
+  if(walls[i0]){const RAD=Math.max(4,Math.ceil(1.5/fres));let found=-1;for(let r=1;r<=RAD&&found<0;r++)for(let a=-r;a<=r&&found<0;a++){const cand=[[si-r,sj+a],[si+r,sj+a],[si+a,sj-r],[si+a,sj+r]];for(const[ax,ay]of cand){if(ax<0||ay<0||ax>=gx||ay>=gy)continue;const jj=ax+ay*gx;if(!walls[jj]){found=jj;break}}}if(found<0)return null;i0=found}
+  const reg=new Uint8Array(gx*gy),Q=new Int32Array(gx*gy);let hh=0,tt=0;Q[tt++]=i0;reg[i0]=1;
+  const push=j=>{if(!reg[j]&&!walls[j]){reg[j]=1;Q[tt++]=j}};
+  while(hh<tt){const j=Q[hh++],xx=j%gx,yy=(j-xx)/gx;if(xx>0)push(j-1);if(xx<gx-1)push(j+1);if(yy>0)push(j-gx);if(yy<gy-1)push(j+gx)}
+  if(tt<4)return null;
+  const inside=(X,Y)=>{const i=Math.floor((X-x0)/fres),j=Math.floor((Y-y0)/fres);if(i<0||j<0||i>=gx||j>=gy)return false;return !!reg[i+j*gx]};
+  return{inside,bb:bb0,fine:{reg,walls,gx,gy,res:fres,x0,y0},
+    dist:()=>{const D=new Float32Array(gx*gy);for(let k=0;k<gx*gy;k++)D[k]=reg[k]?1e9:0;const R2=Math.SQRT2;
+      for(let j=1;j<gy;j++)for(let i=1;i<gx-1;i++){const k=j*gx+i;if(!D[k])continue;D[k]=Math.min(D[k],D[k-1]+1,D[k-gx]+1,D[k-gx-1]+R2,D[k-gx+1]+R2)}
+      for(let j=gy-2;j>=0;j--)for(let i=gx-2;i>0;i--){const k=j*gx+i;if(!D[k])continue;D[k]=Math.min(D[k],D[k+1]+1,D[k+gx]+1,D[k+gx+1]+R2,D[k+gx-1]+R2)}
+      let mx=0;for(let i=0;i<D.length;i++){D[i]*=fres;if(D[i]>mx)mx=D[i]}return{D,gx,gy,res:fres,mx,ox:x0,oy:y0}}}}
 /* 填充网格大小：调成能整除单元（半错位、砖块式还要整除半个单元） */
 function cellFit(c,len){const n=Math.max(4,Math.round(len/c/4)*4);return len/n}
 /* 线段在区域里的部分；落在区域边界上的端点接到最近的结构线上 */
@@ -1315,7 +1343,7 @@ function clipToRegion(pts,closed,inReg){const res=[];if(!pts||pts.length<2)retur
 function fillGeom(f){const sc=scene(),key=JSON.stringify([{...f,color:0,sheen:0},S.gauge])+'|'+sc.key+'|sv'+((typeof stampVer!=='undefined')?stampVer:0);let g=fillCache.get(f.id);if(g&&g.key===key)return g;
   if(g&&interacting&&drag)return g;/* 拖动时先用旧的，松手再算 */
   const prims=[],Y=yarnOf(f),R=regionOf(f);let bars=[],capped=0;
-  if(R.n&&EMB_FILL.has(f.type))withSS(f.ss,()=>embFill(f,embEnvRegion(R),Y,prims));
+  if(R.n&&EMB_FILL.has(f.type)){const env=(interacting&&drag)?embEnvRegion(R):(fineRegion(f,R)||embEnvRegion(R));withSS(f.ss,()=>embFill(f,env,Y,prims))}
   else if(R.n&&f.type==='motif')motifPrims(f,R,prims);
   else if(R.n&&f.type!=='empty'){let D=fillDomain(f,R,Y),f2=f,ss2=f.ss;
     /* 小区域：没手动设过网眼和针大小时，自动缩小，保证区域里至少能放下三四个网眼、几针 */
@@ -1755,10 +1783,8 @@ function updateHint(){$('#hint').textContent=glErr?('渲染出错：'+glErr):ref
 cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const pt=toMM(e);mouse=pt;
   if(edgePick&&e.button===0){const info=outlineArc();if(!info){edgePick=null;edgePreview=null;toast(L('先进入版片并有轮廓','Enter a piece with an outline'));return}const pr=projOutline(info,pt);
     if(!edgePick.start){edgePick.start=pr;toast(edgePick.len>0?L('移动决定方向，点一下确认','Move to aim, click to confirm'):L('点第二点定终点','Click the end point'));schedule();return}
-    const s0=edgePick.start.s;let d=(((pr.s-s0)%info.per)+info.per)%info.per,dir=d<=info.per/2?1:-1,Ln=edgePick.len>0?edgePick.len:(dir>0?d:info.per-d);Ln=Math.max(1,Math.min(Ln,info.per-0.01));
-    const sub=arcSub(info,s0,Ln,dir);hist();const nodes=sub.map(q=>({x:q.x,y:q.y,ix:q.x,iy:q.y,ox:q.x,oy:q.y,t:'corner'}));
-    const np=newPath(nodes,false,{name:L('轮廓段 ','Edge ')+fmt(Ln)+'mm',sym:{type:'none',n:6,cx:S.W/2,cy:S.H/2}});
-    sel=new Set([np.id]);selNode=null;edgePick=null;edgePreview=null;invalidate();syncPanel();updateHint();toast(L('已生成 ','Made ')+fmt(Ln)+'mm '+L('轮廓结构线','edge line'));return}
+    const s0=edgePick.start.s;let d=(((pr.s-s0)%info.per)+info.per)%info.per,dir=d<=info.per/2?1:-1,Ln=edgePick.len>0?edgePick.len:(dir>0?d:info.per-d);
+    edgeMake(info,s0,Ln,dir);return}
   if(refMoving&&refImg&&e.button===0){hist();drag={type:'ref',start:pt,ox:S.ref.x,oy:S.ref.y};return}
   if(pickCenter&&e.button===0){hist();setSym({cx:+pt.x.toFixed(2),cy:+pt.y.toFixed(2)});pickCenter=false;updateCursor();updateHint();return}
   if(e.button===1||spaceDown||tool==='hand'){drag={type:'pan',sx:e.clientX,sy:e.clientY,ox:V.ox,oy:V.oy};cv.style.cursor='grabbing';return}
@@ -1827,7 +1853,7 @@ let lastDupFills=null;
 const fillSnap=list=>list.map(f=>({id:f.id,seed:{...f.seed}}));
 function startMove(pt,snap,pushed){drag={type:'move',start:pt,snap,pushed,orig:targets().map(q=>({id:q.id,nodes:clone(q.nodes),cx:q.sym.cx,cy:q.sym.cy})),fills:fillSnap(pushed&&lastDupFills?lastDupFills:fillsFollowing(sel)),weld:weldSnap(sel)};lastDupFills=null;interacting=true;dragGeom.clear();try{for(const q of targets())dragGeom.set(q.id,geom(q))}catch(e){}}
 cv.addEventListener('pointermove',e=>{const pt=toMM(e);mouse=pt;$('#stPos').textContent=`x ${pt.x.toFixed(2)}  y ${pt.y.toFixed(2)} mm`;
-  if(edgePick){const info=outlineArc();if(info){const pr=projOutline(info,pt);if(!edgePick.start){edgePreview={info,hover:pr};$('#hint').textContent=L('沿轮廓取段：点轮廓定起点','Edge segment: click outline to set start')}else{const s0=edgePick.start.s;let d=(((pr.s-s0)%info.per)+info.per)%info.per,dir=d<=info.per/2?1:-1,Ln=edgePick.len>0?edgePick.len:(dir>0?d:info.per-d);edgePreview={info,s0,L:Ln,dir};$('#hint').textContent=L('沿轮廓取段：','Edge: ')+fmt(Ln)+' mm'}schedule()}return}
+  if(edgePick){const info=outlineArc();if(info){const pr=projOutline(info,pt);if(!edgePick.start){edgePreview={info,hover:pr};$('#hint').textContent=L('沿轮廓取段：点轮廓定起点','Edge segment: click outline to set start')}else{const s0=edgePick.start.s;let d=(((pr.s-s0)%info.per)+info.per)%info.per,dir=d<=info.per/2?1:-1,Ln=edgePick.len>0?edgePick.len:(dir>0?d:info.per-d);edgePreview={info,s0,L:Ln,dir};$('#hint').textContent=L('沿轮廓取段：','Edge: ')+fmt(Ln)+L(' mm（左键确认 / 右键输入长度）',' mm (left-click confirm / right-click type)')}schedule()}return}
   if(!drag&&tool==='select'&&!spaceDown){const hx=hitXf(e);cv.style.cursor=hx?(hx.kind==='rot'?'alias':XF_CUR[''+hx.h.i+hx.h.j]):'default'}
   if(!drag&&tool==='stitch'){const h=hitStitch(pt);if(JSON.stringify(h)!==JSON.stringify(hoverSt)){hoverSt=h;schedule()}return}
   if(!drag){if(tool==='pen'||tool==='curv'){hoverSnap=(drawing||e.shiftKey)?snapTarget(pt,drawing):null;hoverAnc=(!drawing&&!e.shiftKey)?hitAnchor(pt,S.paths.filter(q=>q.visible&&!sel.has(q.id))):null;hoverLine=(!drawing&&!e.shiftKey&&!hoverAnc)?hitLine(pt):null;if(hoverLine&&sel.has(hoverLine.id))hoverLine=null;schedule()}else if(hoverSnap||hoverLine||hoverAnc){hoverSnap=hoverLine=hoverAnc=null;schedule()}return}
@@ -1879,7 +1905,17 @@ document.addEventListener('pointerdown',e=>{if(!ctxMenu.contains(e.target))hideC
 window.addEventListener('blur',hideCtx);window.addEventListener('scroll',hideCtx,true);
 function closeOpenSel(){if(!sel.size)return;hist();for(const p of targets())if(p.nodes.length>2||p.closed)p.closed=!p.closed;invalidate();syncPanel()}
 function delSelPaths(){selNode=null;selNodes.clear();const t=tool;tool='select';deleteSel();tool=t}
-cv.addEventListener('contextmenu',e=>{e.preventDefault();const pen=(tool==='pen'||tool==='curv'||tool==='direct');let items=[];
+cv.addEventListener('contextmenu',e=>{e.preventDefault();
+  /* 沿轮廓取段进行中：右键自己输入段长（无需拖动） */
+  if(edgePick){const info=outlineArc();if(!info){edgePick=null;edgePreview=null;updateHint();schedule();return}
+    const pt=toMM(e),pr=projOutline(info,pt);
+    if(!edgePick.start){edgePick.start=pr;toast(L('起点已定：右键输入长度，或移动+左键确认','Start set: right-click to type length, or move + left-click'));schedule();return}
+    const s0=edgePick.start.s;let d=(((pr.s-s0)%info.per)+info.per)%info.per,dir=d<=info.per/2?1:-1;
+    const cur=edgePick.len>0?edgePick.len:(dir>0?d:info.per-d);
+    const inp=prompt(L('这段的长度 mm（沿鼠标方向）','Segment length (mm, toward cursor)'),fmt(Math.max(1,cur)));if(inp===null){schedule();return}
+    const Ln=parseFloat(inp);if(!(Ln>0)){toast(L('请输入正数','Enter a positive number'));return}
+    edgeMake(info,s0,Ln,dir);return}
+  const pen=(tool==='pen'||tool==='curv'||tool==='direct');let items=[];
   const _pt=toMM(e),_hs=(!pen)?hitStamp(_pt):null;
   if(_hs){selStamp=_hs.id;sel.clear();selNode=null;syncPanel();schedule();items=[
     [L('左右翻转 Flip H','Flip horizontal'),()=>flipStamp(_hs.id,'h')],
@@ -2339,7 +2375,7 @@ $$('[data-mode]').forEach(b=>b.addEventListener('click',()=>{if(S.mode==='piece'
 $('#dxfLoad').onclick=()=>$('#dxfIn').click();
 $('#dxfIn').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{importPiece(r.result,parseFloat($('#dxfScale').value)||1)}catch(err){toast('DXF 解析失败：'+err.message)}};r.readAsText(f);e.target.value=''};
 $('#pieceEnter').onclick=enterPiece;$('#pieceExit').onclick=exitPiece;$('#pieceOutline').onclick=outlineToStructure;
-$('#edgeSeg').onclick=()=>{if(S.mode!=='piece'){toast(L('先进入某一版片','Enter a piece first'));return}edgePick={start:null,len:parseFloat($('#edgeLenIn').value)||0};edgePreview=null;toast(L('点轮廓定起点','Click the outline to set start'));updateHint()};
+$('#edgeSeg').onclick=()=>{if(S.mode!=='piece'){toast(L('先进入某一版片','Enter a piece first'));return}edgePick={start:null,len:parseFloat($('#edgeLenIn').value)||0};edgePreview=null;toast(L('点轮廓定起点（之后可右键输入长度）','Click outline for start (then right-click to type length)'));updateHint()};
 $('#pieceClear').onclick=()=>{if(confirm('清除所有版片？（撤销可恢复）'))clearPiece()};
 $('#pieceMirror').addEventListener('change',e=>{S.exp.mirror=e.target.checked;autosave()});
 $('#pieceList').addEventListener('click',e=>{const b=e.target.closest('[data-pc]');if(b)switchPiece(+b.dataset.pc)});
@@ -2652,6 +2688,11 @@ function outlineArc(){const lp=activeLoops();if(!lp||!lp[0]||lp[0].length<2)retu
 function projOutline(info,pt){let best=null;const{pts,cum,n}=info;for(let i=0;i<n;i++){const a=pts[i],b=pts[(i+1)%n],dx=b.x-a.x,dy=b.y-a.y,L2=dx*dx+dy*dy||1e-9;let t=((pt.x-a.x)*dx+(pt.y-a.y)*dy)/L2;t=Math.max(0,Math.min(1,t));const x=a.x+dx*t,y=a.y+dy*t,d=Math.hypot(pt.x-x,pt.y-y);if(!best||d<best.d)best={d,x,y,s:cum[i]+Math.sqrt(L2)*t}}return best}
 function pointAtArc(info,s){const{pts,cum,per,n}=info;s=((s%per)+per)%per;let i=0;while(i<n&&cum[i+1]<s)i++;const a=pts[i],b=pts[(i+1)%n],seg=(cum[i+1]-cum[i])||1,t=(s-cum[i])/seg;return{x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t}}
 function arcSub(info,s0,Ln,dir){const out=[],steps=Math.max(2,Math.ceil(Ln/1.0));for(let k=0;k<=steps;k++)out.push(pointAtArc(info,s0+dir*Ln*k/steps));return simplifyRDP(out,0.35)}
+/* 按起点 s0、长度 Ln、方向 dir 生成一条轮廓结构线（左键确认与右键输长度共用） */
+function edgeMake(info,s0,Ln,dir){Ln=Math.max(1,Math.min(Ln,info.per-0.01));const sub=arcSub(info,s0,Ln,dir);hist();
+  const nodes=sub.map(q=>({x:q.x,y:q.y,ix:q.x,iy:q.y,ox:q.x,oy:q.y,t:'corner'}));
+  const np=newPath(nodes,false,{name:L('轮廓段 ','Edge ')+fmt(Ln)+'mm',sym:{type:'none',n:6,cx:S.W/2,cy:S.H/2}});
+  sel=new Set([np.id]);selNode=null;edgePick=null;edgePreview=null;invalidate();syncPanel();updateHint();toast(L('已生成 ','Made ')+fmt(Ln)+'mm '+L('轮廓结构线','edge line'));return np}
 function splitPathAt(pid,idx){const p=getPath(pid);if(!p)return;const n=p.nodes.length;if(n<3){toast(L('点太少，断不开','Too few points to split'));return}hist();
   const mk=(nds)=>{const np=newPath(nds.map(clone),false,{name:p.name,color:p.color,sheen:p.sheen,yarn:p.yarn,thick:p.thick,sym:clone(p.sym)});if(p.row){np.row=clone(p.row);delete np.row.base}if(p.ss!=null)np.ss=p.ss;if(p.vary!=null)np.vary=p.vary;if(p.prof){np.prof=p.prof;np.profZ=p.profZ}return np};
   const i=S.paths.indexOf(p);S.paths.splice(i,1);
