@@ -1004,7 +1004,14 @@ function wallMask(){const sc=scene();const sv=(typeof stampVer!=='undefined')?st
 /* 从种子点漫水填充（单元首尾相接，半错位和砖块式按错开的方式接） */
 function regionOf(f){const M=wallMask(),k=M.key+'|'+f.seed.x.toFixed(3)+','+f.seed.y.toFixed(3);if(f._rk===k&&f._reg)return f._reg;
   const{gx,gy,walls,res}=M,reg=new Uint8Array(gx*gy),[sx,sy]=canon(f.seed.x,f.seed.y);let i0=Math.floor(sx/res)+Math.floor(sy/res)*gx;
-  const out={mask:reg,n:0,open:false,M};if(S.mode==='border'&&(sy<0||sy>=S.H)||walls[i0]){out.n=0;Object.defineProperty(f,'_reg',{value:out,writable:true,configurable:true});Object.defineProperty(f,'_rk',{value:k,writable:true,configurable:true});return out}
+  const out={mask:reg,n:0,open:false,M};
+  const fail=()=>{out.n=0;Object.defineProperty(f,'_reg',{value:out,writable:true,configurable:true});Object.defineProperty(f,'_rk',{value:k,writable:true,configurable:true});return out};
+  if(S.mode==='border'&&(sy<0||sy>=S.H))return fail();
+  if(walls[i0]){/* 种子正好落在结构线上：在附近找最近的空白像素，自动吸附到紧邻的区域 */
+    const sxg=Math.floor(sx/res),syg=Math.floor(sy/res),RAD=Math.max(4,Math.ceil(2/res));let found=-1;
+    for(let r=1;r<=RAD&&found<0;r++)for(let a=-r;a<=r&&found<0;a++){const cand=[[sxg-r,syg+a],[sxg+r,syg+a],[sxg+a,syg-r],[sxg+a,syg+r]];
+      for(const[cx,cy]of cand){if(cx<0||cy<0||cx>=gx||cy>=gy)continue;const jj=cx+cy*gx;if(!walls[jj]){found=jj;break}}}
+    if(found<0)return fail();i0=found;}
   const Q=new Int32Array(gx*gy);let h=0,t=0;Q[t++]=i0;reg[i0]=1;const hd=S.mode==='four'&&S.repeat==='halfdrop',br=S.mode==='four'&&S.repeat==='brick',half=(n)=>Math.round(n/2);
   const push=j=>{if(!reg[j]&&!walls[j]){reg[j]=1;Q[t++]=j}};
   while(h<t){const j=Q[h++],x=j%gx,y=(j-x)/gx;
@@ -2219,10 +2226,10 @@ function drawStampsTiled(){const list=S.stamps||[];if(!list.length){stampTile=nu
   for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){const[dx,dy]=latOff(i,j);ctx.drawImage(stampTile,sX(dx),sY(dy),W*V.s,H*V.s);}}
 /* 成品导出：PNG 素材是平面图，没有立体数据——按它的 alpha 轮廓生成浮雕（边缘倒角），烘进法线图和高度图，让素材在 CLO 里也有起伏。就地修改传入的 normC / heightC */
 function bakeStampRelief(normC,heightC,rw,rh,list){if(!list||!list.length||!normC||!heightC)return;const w=normC.width,h=normC.height,sx=w/rw,sy=h/rh;
-  const offs=[];if(S.mode==='piece'){offs.push([0,0])}else{for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){if(S.mode==='border'&&j!==0)continue;offs.push(latOff(i,j))}}
   const hc=mkCanvas(w,h),hx=hc.getContext('2d');hx.fillStyle='#000';hx.fillRect(0,0,w,h);const tmp=mkCanvas(1,1),tx=tmp.getContext('2d');
   for(const st of list){const im=stampImgs[st.id];if(!im||!im.complete||!im.width)continue;const sh=stampH(st),bw=Math.max(1,Math.round(st.w*sx)),bh=Math.max(1,Math.round(sh*sy));
     tmp.width=bw;tmp.height=bh;tx.clearRect(0,0,bw,bh);tx.drawImage(im,0,0,bw,bh);const id=tx.getImageData(0,0,bw,bh),d=id.data;for(let p=0;p<d.length;p+=4){const a=d[p+3];d[p]=d[p+1]=d[p+2]=a;d[p+3]=255}tx.putImageData(id,0,0);
+    const offs=offsetsFor({x1:st.x,y1:st.y,x2:st.x+st.w,y2:st.y+sh},0,0,rw,rh);/* 按导出区域动态平铺 */
     for(const[dx,dy]of offs){hx.save();hx.globalCompositeOperation='lighten';hx.translate((st.x+dx+st.w/2)*sx,(st.y+dy+sh/2)*sy);if(st.rot)hx.rotate(st.rot*Math.PI/180);if(st.fh||st.fv)hx.scale(st.fh?-1:1,st.fv?-1:1);hx.drawImage(tmp,-bw/2,-bh/2);hx.restore();}}
   /* 高度=线稿 alpha + 轻微圆边：保留每根线痕；法线方向对齐手画蕾丝（凸起，不是凹陷） */
   const rad=Math.max(1,Math.round(Math.min(w,h)/300));const hb=mkCanvas(w,h),hbx=hb.getContext('2d');hbx.filter='blur('+rad+'px)';hbx.drawImage(hc,0,0);hbx.filter='none';const hd=hbx.getImageData(0,0,w,h).data;
@@ -2235,9 +2242,9 @@ function bakeStampRelief(normC,heightC,rw,rh,list){if(!list||!list.length||!norm
 /* 导出时把素材合成在蕾丝之上（素材在表面，网底填充在下），与屏幕显示一致 */
 function composeStamps(laceCanvas,rx,ry,rw,rh,stampsList){const list=stampsList||S.stamps;if(!list||!list.length)return laceCanvas;
   const w=laceCanvas.width,h=laceCanvas.height,sx=w/rw,sy=h/rh,out=mkCanvas(w,h),x=out.getContext('2d');x.imageSmoothingQuality='high';
-  const offs=[];if(S.mode==='piece'){offs.push([0,0])}else{for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){if(S.mode==='border'&&j!==0)continue;offs.push(latOff(i,j))}}
   x.drawImage(laceCanvas,0,0);/* 先铺蕾丝（含网底填充+线），再把素材画在它之上，素材不再被盖住 */
   for(const st of list){const im=stampImgs[st.id];if(!im||!im.complete||!im.width)continue;const sh=stampH(st);
+    const offs=offsetsFor({x1:st.x,y1:st.y,x2:st.x+st.w,y2:st.y+sh},rx,ry,rw,rh);/* 按导出区域动态平铺，跨单元也完整 */
     for(const[dx,dy]of offs){x.save();x.translate((st.x+dx+st.w/2-rx)*sx,(st.y+dy+sh/2-ry)*sy);if(st.rot)x.rotate(st.rot*Math.PI/180);if(st.fh||st.fv)x.scale(st.fh?-1:1,st.fv?-1:1);x.drawImage(im,-st.w*sx/2,-sh*sy/2,st.w*sx,sh*sy);x.restore();}}
   return out}
 $('#symType').addEventListener('change',e=>setSym({type:e.target.value}));
