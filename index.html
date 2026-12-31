@@ -464,9 +464,14 @@ const STITCHES=[
   ['hdc','中长针','Half double crochet','先绕一次线，高度在短针和长针之间'],
   ['dc','长针','Double crochet','绕一次线、分两次拉出，约短针的两倍高'],
   ['tr','长长针','Treble crochet','绕两次线，最高、最疏'],
+  ['dtr','三卷长针','Double treble','绕三次线，比长长针更高'],
+  ['dtrtr','四卷长针','Triple treble','绕四次线，最高的常用针'],
+  ['puff','泡泡针','Puff stitch','同一针里多次半针拉起收合，软软鼓起'],
+  ['bobble','枣形针','Bobble','几针长针并在一起，鼓成一粒枣核'],
+  ['revsc','反短针','Crab stitch','反方向钩的短针，做出拧绳似的硬挺边'],
   ['picot','狗牙针','Picot','三针锁针绕成的小环，做花边的小尖']];
 const ST=Object.fromEntries(STITCHES.map(s=>[s[0],{zh:s[1],en:s[2],tip:s[3]}]));
-const ST_H={ch:0,sl:.45,sc:1.25,hdc:1.8,dc:2.5,tr:3.4,picot:0};
+const ST_H={ch:0,sl:.45,sc:1.25,hdc:1.8,dc:2.5,tr:3.4,dtr:4.3,dtrtr:5.2,puff:2.1,bobble:2.6,revsc:1.25,picot:0};
 /* 线的做法：[键, 类别, 中文, English, 说明] */
 const LINE_TYPES=[
   ['none','结构','结构线','Structure only','只显示黑色勾线，不生成线'],
@@ -475,6 +480,11 @@ const LINE_TYPES=[
   ['hdc','钩针 Crochet','中长针带','Hdc band','站在锁针上的一排中长针'],
   ['dc','钩针 Crochet','长针带','Dc band','站在锁针上的一排长针'],
   ['tr','钩针 Crochet','长长针带','Tr band','站在锁针上的一排长长针，最透'],
+  ['dtr','钩针 Crochet','三卷长针带','Dtr band','一排三卷长针，比长长针更高更疏'],
+  ['dtrtr','钩针 Crochet','四卷长针带','Triple treble band','一排四卷长针，最高的常用针'],
+  ['puff','钩针 Crochet','泡泡针带','Puff band','一排软软鼓起的泡泡针'],
+  ['bobble','钩针 Crochet','枣形针带','Bobble band','一排鼓成枣核的枣形针'],
+  ['revsc','钩针 Crochet','反短针边','Crab stitch edge','反方向钩的短针，拧绳似的硬挺收边'],
   ['cord','钩针 Crochet','包芯短针','Sc over cord','短针包住一束粗芯线，爱尔兰钩花的凸起轮廓'],
   ['picot','钩针 Crochet','狗牙边','Picot edge','锁针，每三针一个狗牙'],
   ['bride','钩针 Crochet','锁针桥','Bride','连接图案的锁针桥，中间一个狗牙'],
@@ -511,7 +521,7 @@ const LINE_TYPES=[
   ['e_bullion','刺绣 Embroidery','卷线绣','Bullion knots','一段段卷起的长结'],
   ['e_cord','刺绣 Embroidery','线绳','Cord','连续的捻线绳']];
 const LT=Object.fromEntries(LINE_TYPES.map(s=>[s[0],{grp:s[1],zh:s[2],en:s[3],tip:s[4]}]));
-const CROCHET_LT=new Set(['ch','sc','hdc','dc','tr','cord','picot','bride']);
+const CROCHET_LT=new Set(['ch','sc','hdc','dc','tr','dtr','dtrtr','puff','bobble','revsc','cord','picot','bride']);
 const FILL_TYPES=[
   ['empty','基础 Basic','留空','Empty','只留轮廓，里面透空'],
   ['hex','网底 Mesh','六角网','Hex tulle','细线组成的六角网眼'],
@@ -542,7 +552,11 @@ const FILL_TYPES=[
   ['e_radial','刺绣 Embroidery','放射缎面','Radial satin','从一点放射的缎面'],
   ['e_contour','刺绣 Embroidery','轮廓填充','Contour fill','顺着边界一圈圈的针'],
   ['e_seed','刺绣 Embroidery','法式结填充','Knot fill','满地撒小结'],
-  ['e_scatter','刺绣 Embroidery','碎针','Seed stitch','随机方向的小短针']];
+  ['e_scatter','刺绣 Embroidery','碎针','Seed stitch','随机方向的小短针'],
+  ['e_crosshatch','刺绣 Embroidery','交叉网格','Crosshatch','两个方向的斜线交叉成开放网格'],
+  ['e_brick','刺绣 Embroidery','砖纹填充','Brick fill','一块块错开的缎面小砖'],
+  ['e_spiral','刺绣 Embroidery','螺旋缎面','Spiral satin','从一点盘旋而出的缎面'],
+  ['e_wave','刺绣 Embroidery','波浪缎面','Wavy satin','一行行起伏的波浪缎面']];
 const FT=Object.fromEntries(FILL_TYPES.map(s=>[s[0],{grp:s[1],zh:s[2],en:s[3],tip:s[4]}]));
 /* 线材：[中文, English, 股数(0 = 平行丝), 粗糙/竹节, 光泽, 金属] */
 const YARNS={mercer:['丝光棉','Mercerised cotton',3,0,.55,0],cotton:['哑光棉线','Matte cotton',2,.3,.2,0],linen:['亚麻线','Linen',2,.85,.15,0],
@@ -587,9 +601,15 @@ function stitchCurves(t,foot,top,w,g){const r=g.r,out=[];
   const bar=(v,z=2.4)=>strand([[-.3,v,z-.3],[0,v,z+.2],[.3,v,z-.3]]);
   const wrap=(v0,v1)=>strand([[-.38,v0,2.2],[0,(v0+v1)/2,2.9],[.38,v1,2.2]]);
   if(t==='sc')bar(.5);
+  else if(t==='revsc'){bar(.5);/* 反短针：底部多一个拧向一侧的小环，做出绳索感 */const[cx,cy]=B(0,.28,0),[tx,ty]=fx(.28);let nx=top.x-foot.x,ny=top.y-foot.y;const l=Math.hypot(nx,ny)||1;out.push(loop(cx+tx*.42*w,cy+ty*.42*w,tx,ty,nx/l,ny/l,.34*w,.95*r,1.7*r,.2*r,.3*r,12))}
   else if(t==='hdc'){bar(.3);const[cx,cy]=B(0,.62,0),[tx,ty]=fx(.62);let nx=top.x-foot.x,ny=top.y-foot.y;const l=Math.hypot(nx,ny)||1;out.push(loop(cx,cy,tx,ty,nx/l,ny/l,.3*w,1.1*r,2.5*r,.2*r,0,12))}
   else if(t==='dc'){bar(.2);wrap(.3,.6)}
   else if(t==='tr'){bar(.15);wrap(.25,.45);wrap(.55,.75)}
+  else if(t==='dtr'){bar(.12);wrap(.2,.38);wrap(.44,.62);wrap(.68,.86)}
+  else if(t==='dtrtr'){bar(.1);wrap(.17,.32);wrap(.37,.52);wrap(.57,.72);wrap(.77,.9)}
+  else if(t==='puff'||t==='bobble'){/* 同一针里多股鼓起 */const legs=t==='bobble'?5:4,bulge=t==='bobble'?1.55:1.3;
+    for(let i=0;i<legs;i++){const u=(i/(legs-1)-.5)*2;strand([[u*.16,0,.4],[u*.5,.42,1.8],[u*.5,.6,2],[u*.14,.96,1.9]])}
+    const[cx,cy]=B(0,.52,0),[tx,ty]=fx(.52);let nx=top.x-foot.x,ny=top.y-foot.y;const l=Math.hypot(nx,ny)||1;out.push(loop(cx,cy,tx,ty,nx/l,ny/l,bulge*w,1.5*r,2.7*r,.35*r,0,16))}
   topLoop(2*r);return out}
 /* 引拔接合：线的端点 E 落在另一条线上（切线 T），线从上面绕过去再从下面回来 */
 function wrapAt(E,D,T,r){const p=[];for(let k=0;k<16;k++){const th=k/16*6.2832,c=Math.cos(th),s=Math.sin(th);
@@ -763,7 +783,11 @@ const EMB_FILLS=[
   ['e_radial','刺绣 Embroidery','放射缎面','Radial satin','从一点放射的缎面'],
   ['e_contour','刺绣 Embroidery','轮廓填充','Contour fill','顺着边界一圈圈的针'],
   ['e_seed','刺绣 Embroidery','法式结填充','Knot fill','满地撒小结'],
-  ['e_scatter','刺绣 Embroidery','碎针','Seed stitch','随机方向的小短针']];
+  ['e_scatter','刺绣 Embroidery','碎针','Seed stitch','随机方向的小短针'],
+  ['e_crosshatch','刺绣 Embroidery','交叉网格','Crosshatch','两个方向的斜线交叉成开放网格'],
+  ['e_brick','刺绣 Embroidery','砖纹填充','Brick fill','一块块错开的缎面小砖'],
+  ['e_spiral','刺绣 Embroidery','螺旋缎面','Spiral satin','从一点盘旋而出的缎面'],
+  ['e_wave','刺绣 Embroidery','波浪缎面','Wavy satin','一行行起伏的波浪缎面']];
 const EMB_STROKE=new Set(EMB_STROKES.map(s=>s[0])),EMB_FILL=new Set(EMB_FILLS.map(s=>s[0]));
 /* 刺绣线迹的尺寸（随线粗、钩针大小、针大小×一起缩放） */
 function embPrm(Y){const g=gaugeOf(),hk=g.hk;return{sw:Y.r*2,sl:Math.max(.2,hk*1.6),cw:Math.max(.1,hk*3),pad:0,side:1,slant:.2,irr:.25,relief:1}}
@@ -864,6 +888,19 @@ function embFill(f,env,Y,out){const prm=embPrm(Y),rng=rnd(hashStr(f.id||'x')),e=
         const x=ox+(i+.5)*res,y=oy+(j+.5)*res,qk=Math.round(x/sl)+','+Math.round(y/sl)+','+Math.round(lv/sp);if(used.has(qk))continue;used.add(qk);
         const gxv=D[j*gx+i+1]-D[j*gx+i-1],gyv=D[(j+1)*gx+i]-D[(j-1)*gx+i],l=Math.hypot(gxv,gyv)||1,tx=-gyv/l,ty=gxv/l;
         ST(x-tx*sl*.42,y-ty*sl*.42,x+tx*sl*.42,y+ty*sl*.42,satW,0,.05,F_STR)}}}
+  else if(ft==='e_crosshatch'){/* 两个方向的斜线交叉成开放网格 */const lw=Math.max(prm.sw*1.1,satW*.6);
+    scanFillR(bb,inside,ang,sp,(a,b,c,d)=>ST(a,b,c,d,lw,0,.05,F_STR));
+    scanFillR(bb,inside,ang+90,sp,(a,b,c,d)=>ST(a,b,c,d,lw,0,.05,F_STR));}
+  else if(ft==='e_brick'){/* 一块块错开的缎面小砖 */const bl=Math.max(satW*3,+fOpt(f,'brick')||4),gap=Math.max(sp*1.1,satW*.5);
+    scanFillR(bb,inside,ang,sp,(x0,y0,x1,y1,row)=>{const len=Math.hypot(x1-x0,y1-y0);if(len<sp)return;const ux=(x1-x0)/len,uy=(y1-y0)/len,off=(mod(row,2)?bl*.5:0);
+      for(let s=-off;s<len;s+=bl){const a=Math.max(0,s+gap*.5),b=Math.min(len,s+bl-gap*.5);if(b-a>sp*.4)satinRow(x0+ux*a,y0+uy*a,x0+ux*b,y0+uy*b,satW,ln=>liftS(ln),F_STR)}})}
+  else if(ft==='e_spiral'){/* 从种子点盘旋而出的缎面 */const F={x:f.seed.x,y:f.seed.y};let rm=0;for(const[x,y]of[[bb.x0,bb.y0],[bb.x1,bb.y0],[bb.x0,bb.y1],[bb.x1,bb.y1]]){const dd=Math.hypot(x-F.x,y-F.y);if(dd>rm)rm=dd}rm*=1.08;
+    const pitch=Math.max(sp,satW*.9),dstep=Math.max(.2,sp*1.1),maxA=Math.max(2,rm/pitch)*6.2832;let prev=null,a=0;
+    while(a<maxA){const rad=pitch*a/6.2832,x=F.x+Math.cos(a)*rad,y=F.y+Math.sin(a)*rad;
+      if(rad<=rm&&inside(x,y)){if(prev)satinRow(prev.x,prev.y,x,y,satW,ln=>liftS(ln),F_STR);prev={x,y}}else prev=null;a+=dstep/Math.max(rad,pitch*.35)}}
+  else if(ft==='e_wave'){/* 一行行起伏的波浪缎面 */const amp=Math.max(0,+fOpt(f,'amp')||0),wl=Math.max(sp*6,3),ar=ang*Math.PI/180,nx=-Math.sin(ar),ny=Math.cos(ar),st2=Math.max(sp*2.4,.6);
+    scanFillR(bb,inside,ang,sp,(x0,y0,x1,y1,row,X0)=>{const len=Math.hypot(x1-x0,y1-y0);if(len<1e-6)return;const ux=(x1-x0)/len,uy=(y1-y0)/len;
+      let prev=null;for(let s=0;s<=len+1e-6;s+=st2){const ss=Math.min(s,len),o=amp*Math.sin((X0+ss)/wl*6.2832),px=x0+ux*ss+nx*o,py=y0+uy*ss+ny*o;if(!inside(px,py)){prev=null;continue}if(prev)satinRow(prev.x,prev.y,px,py,satW,ln=>liftS(ln),F_STR);prev={x:px,y:py}}})}
   else if(ft==='e_seed'||ft==='e_scatter'){const gy=sl;let row=0;
     for(let y=bb.y0+sl*.4;y<bb.y1;y+=gy*.866,row++){for(let x=bb.x0+(row%2?gy/2:0);x<bb.x1;x+=gy){const jx=x+(rng()-.5)*gy*.35,jy=y+(rng()-.5)*gy*.35;if(!inside(jx,jy))continue;
       if(ft==='e_seed')knot(jx,jy,prm.sw*1.6);
@@ -1011,10 +1048,10 @@ function startRound(cx,cy,t='sc',n=8){const hk=gaugeOf().hk,R0=hk*.75;
 
 /* ============ 区域填充：在结构线围出来的区域里织网或钩实心 ============
    区域按单元的周期计算（跨过单元边界也连得上），网格大小自动调成能整除单元，重复时不错位。 */
-const maskC={key:'',walls:null,gx:0,gy:0,res:1};
+const maskC={key:'',walls:null,gx:0,gy:0,res:1};let _floodQ=null;/* 复用的洪泛队列缓冲，避免每块填充都 new 大数组 */
 function wallMask(){const sc=scene();const sv=(typeof stampVer!=='undefined')?stampVer:0,mkey=sc.key+'|sv'+sv;if(maskC.key===mkey)return maskC;const W=S.W,H=S.H,
-  /* 分辨率按面积定（上限约 600 万格控内存）：细长的大版片不再被长边拖成粗网格，细小纹样也能漫满填充 */
-  res=Math.max(.04,Math.sqrt(W*H/6e6)),gx=Math.ceil(W/res),gy=Math.ceil(H/res);
+  /* 全局墙掩膜：只管连通性和粗包围盒(细节交给 fineRegion)，分辨率按面积控在约 250 万格，省内存与重建时间 */
+  res=Math.max(.04,Math.sqrt(W*H/2.5e6)),gx=Math.ceil(W/res),gy=Math.ceil(H/res);
   const c=mkCanvas(gx,gy),x=c.getContext('2d');x.lineCap='round';x.lineJoin='round';x.strokeStyle='#000';x.setTransform(gx/W,0,0,gy/H,0,0);
   /* 墙只作防漏栅栏：宽度主要由分辨率下限决定，纱线系数调小，避免粗线把可填充区域往里挤出一圈空白；填充漫到轮廓中线、钻到轮廓下面（轮廓在上层会盖住），任何粗细都能无缝贴边 */
   for(const L of sc.lines){x.lineWidth=Math.max(res*2.2,yarnOf(L.p).r*0.9);for(const[dx,dy]of offsetsFor(L.bb,0,0,W,H)){x.beginPath();L.pts.forEach((q,i)=>i?x.lineTo(q.x+dx,q.y+dy):x.moveTo(q.x+dx,q.y+dy));if(L.closed)x.closePath();x.stroke()}}
@@ -1035,7 +1072,7 @@ function regionOf(f){const M=wallMask(),k=M.key+'|'+f.seed.x.toFixed(3)+','+f.se
     for(let r=1;r<=RAD&&found<0;r++)for(let a=-r;a<=r&&found<0;a++){const cand=[[sxg-r,syg+a],[sxg+r,syg+a],[sxg+a,syg-r],[sxg+a,syg+r]];
       for(const[cx,cy]of cand){if(cx<0||cy<0||cx>=gx||cy>=gy)continue;const jj=cx+cy*gx;if(!walls[jj]){found=jj;break}}}
     if(found<0)return fail();i0=found;}
-  const Q=new Int32Array(gx*gy);let h=0,t=0;Q[t++]=i0;reg[i0]=1;const hd=S.mode==='four'&&S.repeat==='halfdrop',br=S.mode==='four'&&S.repeat==='brick',half=(n)=>Math.round(n/2);
+  if(!_floodQ||_floodQ.length<gx*gy)_floodQ=new Int32Array(gx*gy);const Q=_floodQ;let h=0,t=0;Q[t++]=i0;reg[i0]=1;const hd=S.mode==='four'&&S.repeat==='halfdrop',br=S.mode==='four'&&S.repeat==='brick',half=(n)=>Math.round(n/2);
   const push=j=>{if(!reg[j]&&!walls[j]){reg[j]=1;Q[t++]=j}};
   while(h<t){const j=Q[h++],x=j%gx,y=(j-x)/gx;
     if(x>0)push(j-1);else if(S.mode==='piece')out.open=true;else push((hd?((y+half(gy))%gy):y)*gx+gx-1);
@@ -1076,7 +1113,7 @@ function fineRegion(f,R){
   const[sxw,syw]=canon(f.seed.x,f.seed.y);let si=Math.floor((sxw-x0)/fres),sj=Math.floor((syw-y0)/fres);if(si<0||sj<0||si>=gx||sj>=gy)return null;
   let i0=si+sj*gx;
   if(walls[i0]){const RAD=Math.max(4,Math.ceil(1.5/fres));let found=-1;for(let r=1;r<=RAD&&found<0;r++)for(let a=-r;a<=r&&found<0;a++){const cand=[[si-r,sj+a],[si+r,sj+a],[si+a,sj-r],[si+a,sj+r]];for(const[ax,ay]of cand){if(ax<0||ay<0||ax>=gx||ay>=gy)continue;const jj=ax+ay*gx;if(!walls[jj]){found=jj;break}}}if(found<0)return null;i0=found}
-  const reg=new Uint8Array(gx*gy),Q=new Int32Array(gx*gy);let hh=0,tt=0;Q[tt++]=i0;reg[i0]=1;
+  if(!_floodQ||_floodQ.length<gx*gy)_floodQ=new Int32Array(gx*gy);const reg=new Uint8Array(gx*gy),Q=_floodQ;let hh=0,tt=0;Q[tt++]=i0;reg[i0]=1;
   const push=j=>{if(!reg[j]&&!walls[j]){reg[j]=1;Q[tt++]=j}};
   while(hh<tt){const j=Q[hh++],xx=j%gx,yy=(j-xx)/gx;if(xx>0)push(j-1);if(xx<gx-1)push(j+1);if(yy>0)push(j-gx);if(yy<gy-1)push(j+gx)}
   if(tt<4)return null;
@@ -1118,6 +1155,10 @@ const FILL_OPTS={
   e_satin:[['space','针距','Spacing mm','num',0.5,[.1,8]],['angle','角度','Angle °','num',0,[-180,180]]],e_padded:[['space','针距','Spacing mm','num',0.5,[.1,8]],['angle','角度','Angle °','num',0,[-180,180]]],e_tatami:[['space','针距','Spacing mm','num',0.5,[.1,8]],['angle','角度','Angle °','num',0,[-180,180]]],e_longshort:[['space','针距','Spacing mm','num',0.5,[.1,8]],['angle','角度','Angle °','num',0,[-180,180]]],e_fishbone:[['space','针距','Spacing mm','num',0.5,[.1,8]],['angle','角度','Angle °','num',0,[-180,180]]],
   e_radial:[['space','针距','Spacing mm','num',0.5,[.1,8]]],e_contour:[['space','行距','Spacing mm','num',0.5,[.1,8]]],
   e_seed:[['space','密度','Spacing mm','num',0.9,[.3,8]]],e_scatter:[['space','密度','Spacing mm','num',0.9,[.3,8]]],
+  e_crosshatch:[['space','网格间距','Spacing mm','num',1.6,[.3,10]],['angle','角度','Angle °','num',0,[-180,180]]],
+  e_brick:[['space','针距','Spacing mm','num',0.5,[.1,8]],['brick','砖长','Brick mm','num',4,[1.5,20]],['angle','角度','Angle °','num',0,[-180,180]]],
+  e_spiral:[['space','圈距','Spacing mm','num',0.6,[.15,8]]],
+  e_wave:[['space','针距','Spacing mm','num',0.5,[.1,8]],['amp','波幅','Wave mm','num',1.2,[0,6]],['angle','角度','Angle °','num',0,[-180,180]]],
   motif:[['gap','间隙','Gap mm','num',.6,[-5,20]],['scale','大小','Scale %','num',100,[5,400]],['angle','旋转','Rotate °','num',0,[-180,180]],['arr','排法','Layout','sel','grid',[['grid','方格 Grid'],['brick','错开 Brick'],['mirror','镜像交替 Mirror']]]],
   bridges:[['cell','间距','Spacing mm','num',4,[.1,25]],['ls','桥','Bar','sel','chain',LS_OPTS.slice(1)],['pic','狗牙','Picots','sel','some',[['none','不要 None'],['some','一部分 Some'],['all','每段 All']]],['knot','交点小结','Knots','chk',false],['join','接到轮廓','Join to outline','sel','plain',[['plain','直接接上 Plain'],['wrap','引拔绕线 Wrapped']]],['shuffle','重新随机','Reshuffle','btn']],
   spider:[['spokes','放射线','Spokes','num',12,[3,36]],['angle','旋转','Rotate °','num',0,[-180,180]],['ls','放射线做法','Spoke thread','sel','twist',LS_OPTS],
@@ -1305,7 +1346,7 @@ function fillCurves(f,D,Y){const r=Y.r,out=[],ends=[],bars=[],inside=D.inside,ty
       const R0=fl?rr*1.85:rr+r;for(const[nx,ny]of[[x+cx,y],[x-cx,y],[x+cx/2,y-cy],[x-cx/2,y-cy],[x+cx/2,y+cy],[x-cx/2,y+cy]]){if(ok(nx,ny,fl?rr*1.9:rr+r*2))continue;const dx=nx-x,dy=ny-y,l=Math.hypot(dx,dy),dir={x:dx/l,y:dy/l};edgeBar({x:x+dir.x*R0,y:y+dir.y*R0},dir,cx*1.6)}}}
   if(fOpt(f,'join')!=='plain')for(const e of ends)out.push(wrapAt(e.E,e.D,e.T,r));return{curves:out,bars}}
 /* 一个填充的几何 */
-const fillCache=new Map();
+const fillCache=new Map();let fineFills=true,fineT=0;
 function fillDomain(f,R,Y){const W=S.W,H=S.H,M=R.M,inside0=regionInside(R);
   let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity,sx=0,sy=0;for(let i=0;i<M.gx*M.gy;i++)if(R.mask[i]){const x=(i%M.gx)*M.res,y=Math.floor(i/M.gx)*M.res;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;sx+=x;sy+=y}
   /* 区域碰到单元边界（背景这类会和相邻单元接起来的区域）时按周期处理，不旋转 */
@@ -1347,10 +1388,13 @@ function clipToRegion(pts,closed,inReg){const res=[];if(!pts||pts.length<2)retur
     else if(!prevIn&&bi){cur=[cross(b,a),b];}
     prevIn=bi;}
   if(cur.length>1)res.push({pts:cur,closed:false});return res;}
-function fillGeom(f){const sc=scene(),key=JSON.stringify([{...f,color:0,sheen:0},S.gauge])+'|'+sc.key+'|sv'+((typeof stampVer!=='undefined')?stampVer:0);let g=fillCache.get(f.id);if(g&&g.key===key)return g;
+function fillGeom(f){const sc=scene();
+  /* 刺绣填充：编辑/拖动时先用粗网格(快)，停手后 fineFills 置位再精算成平滑版。精/粗用不同缓存键，来回切换都复用 */
+  const useFine=fineFills&&!(interacting&&drag)&&EMB_FILL.has(f.type);
+  const key=JSON.stringify([{...f,color:0,sheen:0},S.gauge])+'|'+sc.key+'|sv'+((typeof stampVer!=='undefined')?stampVer:0)+'|fn'+(useFine?1:0);let g=fillCache.get(f.id);if(g&&g.key===key)return g;
   if(g&&interacting&&drag)return g;/* 拖动时先用旧的，松手再算 */
   const prims=[],Y=yarnOf(f),R=regionOf(f);let bars=[],capped=0;
-  if(R.n&&EMB_FILL.has(f.type)){const env=(interacting&&drag)?embEnvRegion(R):(fineRegion(f,R)||embEnvRegion(R));withSS(f.ss,()=>embFill(f,env,Y,prims))}
+  if(R.n&&EMB_FILL.has(f.type)){const env=useFine?(fineRegion(f,R)||embEnvRegion(R)):embEnvRegion(R);withSS(f.ss,()=>embFill(f,env,Y,prims))}
   else if(R.n&&f.type==='motif')motifPrims(f,R,prims);
   else if(R.n&&f.type!=='empty'){let D=fillDomain(f,R,Y),f2=f,ss2=f.ss;
     /* 小区域：没手动设过网眼和针大小时，自动缩小，保证区域里至少能放下三四个网眼、几针 */
@@ -1555,18 +1599,20 @@ function renderRegion(rx,ry,rw,rh,pw,ph,ssWant,want=['c','n','h'],parts={}){cons
   gl.uniform4f(U(G.p1,'u_view'),vx,vy,vw,vh);gl.uniform1f(U(G.p1,'u_px'),mmpx);gl.uniform2f(U(G.p1,'u_size'),W,H);gl.uniform1f(U(G.p1,'u_hasMask'),hasMask);
   gl.uniform1f(U(G.p1,'u_zmax'),ZMAX);gl.uniform1f(U(G.p1,'u_flip'),S.exp.flipY?-1:1);gl.uniform1f(U(G.p1,'u_nstr'),+S.exp.strength||1);
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,G.mask);gl.uniform1i(U(G.p1,'u_mask'),0);
+  /* 交互时(平移/缩放/拖动)走快速通道：只画带光照的颜色，跳过最贵的阴影/AO 合成通道(每像素几十次采样)和高度/法线通道。静止后再出完整质量 */
+  const fast=(typeof interacting!=='undefined'&&interacting)&&!(typeof exporting!=='undefined'&&exporting)&&want.length===1&&want[0]==='c';
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);gl.disable(gl.BLEND);
-  for(const[mode,tg,cl]of[[0,G.tc,[0,0,0,0]],[2,G.th_,[0,0,0,0]],[1,G.tn,[.5,.5,1,1]]]){if(mode===1&&!want.includes('n'))continue;gl.bindFramebuffer(gl.FRAMEBUFFER,tg.f);gl.clearColor(...cl);gl.clearDepth(1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  for(const[mode,tg,cl]of[[0,G.tc,[0,0,0,0]],[2,G.th_,[0,0,0,0]],[1,G.tn,[.5,.5,1,1]]]){if(mode===1&&!want.includes('n'))continue;if(fast&&mode!==0)continue;gl.bindFramebuffer(gl.FRAMEBUFFER,tg.f);gl.clearColor(...cl);gl.clearDepth(1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     gl.uniform1i(U(G.p1,'u_mode'),mode);if(n)gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,n)}
-  /* 阴影合成 */
-  gl.disable(gl.DEPTH_TEST);gl.useProgram(G.p2);gl.bindVertexArray(G.vao2);gl.bindFramebuffer(gl.FRAMEBUFFER,G.to.f);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
-  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,G.tc.t);gl.uniform1i(U(G.p2,'u_col'),0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,G.th_.t);gl.uniform1i(U(G.p2,'u_h'),1);
-  const stepPx=Math.max(.5,.06/mmpx),dl=Math.hypot(.45,.55);gl.uniform2f(U(G.p2,'u_size'),W,H);gl.uniform2f(U(G.p2,'u_dir'),-.45/dl*stepPx/W,.55/dl*stepPx/H);
-  gl.uniform1f(U(G.p2,'u_step'),stepPx*mmpx);gl.uniform1f(U(G.p2,'u_zmax'),ZMAX);gl.uniform1f(U(G.p2,'u_sh'),.4);gl.uniform1f(U(G.p2,'u_mmpx'),mmpx);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
-  gl.activeTexture(gl.TEXTURE0);gl.bindVertexArray(null);
+  if(!fast){/* 阴影合成 */
+    gl.disable(gl.DEPTH_TEST);gl.useProgram(G.p2);gl.bindVertexArray(G.vao2);gl.bindFramebuffer(gl.FRAMEBUFFER,G.to.f);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,G.tc.t);gl.uniform1i(U(G.p2,'u_col'),0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,G.th_.t);gl.uniform1i(U(G.p2,'u_h'),1);
+    const stepPx=Math.max(.5,.06/mmpx),dl=Math.hypot(.45,.55);gl.uniform2f(U(G.p2,'u_size'),W,H);gl.uniform2f(U(G.p2,'u_dir'),-.45/dl*stepPx/W,.55/dl*stepPx/H);
+    gl.uniform1f(U(G.p2,'u_step'),stepPx*mmpx);gl.uniform1f(U(G.p2,'u_zmax'),ZMAX);gl.uniform1f(U(G.p2,'u_sh'),.4);gl.uniform1f(U(G.p2,'u_mmpx'),mmpx);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+    gl.activeTexture(gl.TEXTURE0);gl.bindVertexArray(null);}
   const x0=mpx*ss,y0=mpx*ss,w=pw*ss,h=ph*ss;
   const rd=(k,f)=>want.includes(k)?downscale(readFB(f,x0,y0,w,h),pw,ph):null;
-  const c=rd('c',G.to.f),nm=rd('n',G.tn.f),hm=rd('h',G.th_.f);
+  const c=rd('c',fast?G.tc.f:G.to.f),nm=rd('n',G.tn.f),hm=rd('h',G.th_.f);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);return{c,n:nm,h:hm,count:n}}
 function opacityFrom(c){const w=c.width,h=c.height,d=c.getContext('2d').getImageData(0,0,w,h).data,out=mkCanvas(w,h),oc=out.getContext('2d'),id=oc.createImageData(w,h),o=id.data;
   for(let i=0;i<d.length;i+=4){o[i]=o[i+1]=o[i+2]=d[i+3];o[i+3]=255}oc.putImageData(id,0,0);return out}
@@ -1587,25 +1633,30 @@ function pruneCaches(){const pid=new Set(S.paths.map(p=>p.id)),fid=new Set(S.fil
   for(const k of geoCache.keys())if(!pid.has(k))geoCache.delete(k);
   for(const k of flatCache.keys())if(!pid.has(k))flatCache.delete(k);
   for(const k of fillCache.keys())if(!fid.has(k))fillCache.delete(k);}
-function invalidate(){for(const p of S.paths)updateAuto(p);pruneCaches();sceneVer++;dirty=true;vReg=null;schedule();clearTimeout(saveT);saveT=setTimeout(autosave,800)}
+/* 编辑时先出粗略填充(快)，停手约 350ms 后再后台精算成平滑版，把那次 ~100ms 的精算挪出关键路径 */
+function deferFine(){fineFills=false;clearTimeout(fineT);fineT=setTimeout(()=>{fineFills=true;dirty=true;vReg=null;schedule()},350)}
+function invalidate(){for(const p of S.paths)updateAuto(p);pruneCaches();sceneVer++;dirty=true;vReg=null;deferFine();schedule();clearTimeout(saveT);saveT=setTimeout(autosave,800)}
 /* 只改了填充参数（不动结构线/素材/区域）：不 bump sceneVer，墙体栅格与区域漫水缓存复用，只重算填充图元 */
-function invalidateFill(){dirty=true;vReg=null;interacting=true;schedule();clearTimeout(saveT);saveT=setTimeout(autosave,800)}
+function invalidateFill(){dirty=true;vReg=null;interacting=true;deferFine();schedule();clearTimeout(saveT);saveT=setTimeout(autosave,800)}
 function schedule(){if(!raf)raf=requestAnimationFrame(frame)}
 function targetPPM(){const side=Math.min(4000,(((typeof G!=='undefined')&&G.max)||4096)-96);const cap=side/Math.max(S.W,S.H);return Math.max(1,Math.min(cap,V.s*dpr))}
 let idleT=0;
 function frame(){raf=0;const ss=interacting?1:2;
-  if(opt.view!=='struct'&&(dirty||!vtile||(opt.normal&&!vtileN)||(!interacting&&!viewCovered()))){rebuildView(ss);dirty=false;updateChip()}
+  if(opt.view!=='struct'&&(dirty||!vtile||(opt.normal&&!vtileN)||!viewCovered())){rebuildView(ss);dirty=false;updateChip()}
   draw();if(interacting){clearTimeout(idleT);idleT=setTimeout(()=>{if(!drag){interacting=false;schedule()}},250)}}
 /* 可见区域是否已被当前视口贴图覆盖（且分辨率接近） */
 function viewCovered(){if(!vReg||!vtile&&!opt.normal||(opt.normal&&!vtileN))return false;const w=cv.width/dpr,h=cv.height/dpr;let rx=-V.ox/V.s,ry=-V.oy/V.s,rw=w/V.s,rh=h/V.s;
   if(S.mode!=='piece'){/* 窗口只需覆盖 可见区域∩基础单元，窗外是剪影不需贴片 */
     const bx0=Math.max(rx,-2),by0=Math.max(ry,-2),bx1=Math.min(rx+rw,S.W+2),by1=Math.min(ry+rh,S.H+2);
     rx=bx0;ry=by0;rw=bx1-bx0;rh=by1-by0;if(rw<=0||rh<=0)return true;}
-  return rx>=vReg.rx-0.01&&ry>=vReg.ry-0.01&&rx+rw<=vReg.rx+vReg.rw+0.01&&ry+rh<=vReg.ry+vReg.rh+0.01&&vPPM>0&&Math.abs(vPPM-V.s*dpr)/vPPM<0.3}
+  const wantPPM=V.s*(interacting?Math.min(dpr,1):dpr);
+  return rx>=vReg.rx-0.01&&ry>=vReg.ry-0.01&&rx+rw<=vReg.rx+vReg.rw+0.01&&ry+rh<=vReg.ry+vReg.rh+0.01&&vPPM>0&&Math.abs(vPPM-wantPPM)/vPPM<0.3}
 /* 版片模式：只渲染可见区域（带边距），按屏幕分辨率 —— 放多大都清晰，渲染量≈画布大小 */
 function rebuildView(ss){const w=cv.width/dpr,h=cv.height/dpr,rx=-V.ox/V.s,ry=-V.oy/V.s,rw=w/V.s,rh=h/V.s,pad=2,mx=rw*0.18,my=rh*0.18;
   const x0=Math.max(-pad,rx-mx),y0=Math.max(-pad,ry-my),x1=Math.min(S.W+pad,rx+rw+mx),y1=Math.min(S.H+pad,ry+rh+my);
-  const rW=Math.max(1,x1-x0),rH=Math.max(1,y1-y0),ppm=Math.max(1,V.s*dpr),k=opt.normal?'n':'c';
+  /* 交互时按 dpr=1 渲染（像素量约为 Retina 全分辨率的 1/4），着色和读回都快很多；松手静止后再出全分辨率全质量 */
+  const liveDpr=interacting?Math.min(dpr,1):dpr,ppm=Math.max(1,V.s*liveDpr);
+  const rW=Math.max(1,x1-x0),rH=Math.max(1,y1-y0),k=opt.normal?'n':'c';
   const pw=Math.max(8,Math.round(rW*ppm)),ph=Math.max(4,Math.round(rH*ppm));
   try{const t=renderRegion(x0,y0,rW,rH,pw,ph,ss,[k])[k];if(k==='n')vtileN=t;else{vtile=t;vtileN=null}vReg={rx:x0,ry:y0,rw:rW,rh:rH};vPPM=ppm;glErr=null}
   catch(e){glErr=e.message;console.error(e);updateHint()}}
@@ -1794,7 +1845,7 @@ cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const pt
     edgeMake(info,s0,Ln,dir);return}
   if(refMoving&&refImg&&e.button===0){hist();drag={type:'ref',start:pt,ox:S.ref.x,oy:S.ref.y};return}
   if(pickCenter&&e.button===0){hist();setSym({cx:+pt.x.toFixed(2),cy:+pt.y.toFixed(2)});pickCenter=false;updateCursor();updateHint();return}
-  if(e.button===1||spaceDown||tool==='hand'){drag={type:'pan',sx:e.clientX,sy:e.clientY,ox:V.ox,oy:V.oy};cv.style.cursor='grabbing';return}
+  if(e.button===1||spaceDown||tool==='hand'){drag={type:'pan',sx:e.clientX,sy:e.clientY,ox:V.ox,oy:V.oy};interacting=true;cv.style.cursor='grabbing';return}
   if(e.button!==0)return;const snap=snapStr();
   if(tool==='stitch'){stitchDown(pt,e);return}
   if(tool==='fill'){fillDown(pt,e);return}
@@ -1864,7 +1915,7 @@ cv.addEventListener('pointermove',e=>{const pt=toMM(e);mouse=pt;$('#stPos').text
   if(!drag&&tool==='select'&&!spaceDown){const hx=hitXf(e);cv.style.cursor=hx?(hx.kind==='rot'?'alias':XF_CUR[''+hx.h.i+hx.h.j]):'default'}
   if(!drag&&tool==='stitch'){const h=hitStitch(pt);if(JSON.stringify(h)!==JSON.stringify(hoverSt)){hoverSt=h;schedule()}return}
   if(!drag){if(tool==='pen'||tool==='curv'){hoverSnap=(drawing||e.shiftKey)?snapTarget(pt,drawing):null;hoverAnc=(!drawing&&!e.shiftKey)?hitAnchor(pt,S.paths.filter(q=>q.visible&&!sel.has(q.id))):null;hoverLine=(!drawing&&!e.shiftKey&&!hoverAnc)?hitLine(pt):null;if(hoverLine&&sel.has(hoverLine.id))hoverLine=null;schedule()}else if(hoverSnap||hoverLine||hoverAnc){hoverSnap=hoverLine=hoverAnc=null;schedule()}return}
-  if(drag.type==='pan'){V.ox=drag.ox+e.clientX-drag.sx;V.oy=drag.oy+e.clientY-drag.sy;schedule();return}
+  if(drag.type==='pan'){V.ox=drag.ox+e.clientX-drag.sx;V.oy=drag.oy+e.clientY-drag.sy;interacting=true;schedule();return}
   if(drag.type==='marquee'){drag.end=pt;applyMarquee();renderLayers();schedule();return}
   if(drag.type==='stamp'){const st=getStamp(drag.id);if(st){st.x=drag.ox+(pt.x-drag.sx);st.y=drag.oy+(pt.y-drag.sy);if(stampHasBind(st.id))invalidate();stampVer++;}schedule();return}
   if(drag.type==='stampscale'){const st=getStamp(drag.id);if(st){const oh=stampH(st),cx=st.x+st.w/2,cy=st.y+oh/2,a=-(st.rot||0)*Math.PI/180,c=Math.cos(a),si=Math.sin(a),lx=(pt.x-cx)*c-(pt.y-cy)*si;st.w=Math.max(3,Math.abs(lx)*2);const nh=stampH(st);st.x=cx-st.w/2;st.y=cy-nh/2;if(stampHasBind(st.id))invalidate();stampVer++;}schedule();return}
@@ -2917,7 +2968,7 @@ function selectionToSrcData(){const d=grabSelection();if(!d)return null;const pr
   if(!isFinite(bx1))return null;const mg=0.4;bx1-=mg;by1-=mg;bx2+=mg;by2+=mg;const w=bx2-bx1,h=by2-by1,px=1024,pxW=Math.max(1,Math.round(px*w/Math.max(w,h))),pxH=Math.max(1,Math.round(px*h/Math.max(w,h)));
   try{const rr=renderRegion(bx1,by1,w,h,pxW,pxH,2,['c'],{prims});return{src:rr.c.toDataURL(),ar:w/h,w}}catch(e){return null}}
 
-window.__lace={importPiece,addStamp,startMove,get dragGeom(){return dragGeom},splitPathAt,outlineArc,arcSub,pointAtArc,get getPath(){return getPath},arrayInstances,loadArrays,selectionToSrcData,get arrays(){return S.arrays},importStampFiles,composeStamps,get stamps(){return S.stamps},get selStamp(){return selStamp},set selStamp(v){selStamp=v},switchPiece,enterPiece,exitPiece,parseDXF,activeLoops,get LIB(){return LIB},saveToLibrary,insertLib,convertPath,fillGeom,regionOf,get selFill(){return selFill},get selNode(){return selNode},set selNode(v){selNode=v},selFills,LT_THUMB,FT_THUMB,scene,get selSt(){return selSt},set selSt(v){selSt=v},geom,addRowAbove,startRound,rowStats,stSetType,hitStitch,stitchDown,get sel(){return sel},set sel(v){sel=v},ST_THUMB,V,get S(){return S},set S(v){S=v},migrate,afterLoad,fit,openExport,renderRegion,runChecks,setTool,invalidate};
+window.__lace={importPiece,addStamp,startMove,get dragGeom(){return dragGeom},splitPathAt,outlineArc,arcSub,pointAtArc,get getPath(){return getPath},arrayInstances,loadArrays,selectionToSrcData,get arrays(){return S.arrays},importStampFiles,composeStamps,get stamps(){return S.stamps},get selStamp(){return selStamp},set selStamp(v){selStamp=v},switchPiece,enterPiece,exitPiece,parseDXF,activeLoops,get LIB(){return LIB},saveToLibrary,insertLib,convertPath,fillGeom,regionOf,get selFill(){return selFill},get selNode(){return selNode},set selNode(v){selNode=v},selFills,LT_THUMB,FT_THUMB,scene,get selSt(){return selSt},set selSt(v){selSt=v},geom,addRowAbove,startRound,rowStats,stSetType,hitStitch,stitchDown,get sel(){return sel},set sel(v){sel=v},ST_THUMB,V,get S(){return S},set S(v){S=v},migrate,afterLoad,fit,openExport,renderRegion,runChecks,setTool,invalidate,get fineFills(){return fineFills},set fineFills(v){fineFills=v}};
 </script>
 
 <script>
