@@ -819,8 +819,9 @@ function scanFillR(bb,inside,angleDeg,sp,cb){const a=angleDeg*Math.PI/180,ca=Mat
     for(let X=x0;X<=x1+step;X+=step){const wx=X*ca-y*sa,wy=X*sa+y*ca,ins=X<=x1&&inside(wx,wy);
       if(ins&&!inRun){inRun=true;rs=X}else if(!ins&&inRun){inRun=false;const X0=rs,X1=X-step;if(X1-X0>st*.2)cb(X0*ca-y*sa,X0*sa+y*ca,X1*ca-y*sa,X1*sa+y*ca,row,X0,X1,y,ca,sa)}}}}
 /* 放射扫描：从 F 发出的射线，回调 (外端x,外端y,内端x,内端y,row) */
-function radialFillR(bb,inside,F,sp,cb){let rm=0,n=0;for(const[x,y]of[[bb.x0,bb.y0],[bb.x1,bb.y0],[bb.x0,bb.y1],[bb.x1,bb.y1]]){rm+=Math.hypot(x-F.x,y-F.y);n++}rm/=n;
-  const da=Math.max(sp/Math.max(rm,sp),.02),step=Math.max(sp*.5,.03),maxR=rm*1.6;let row=0;
+function radialFillR(bb,inside,F,sp,cb){let rm=0,mr=0,n=0;for(const[x,y]of[[bb.x0,bb.y0],[bb.x1,bb.y0],[bb.x0,bb.y1],[bb.x1,bb.y1]]){const d=Math.hypot(x-F.x,y-F.y);rm+=d;if(d>mr)mr=d;n++}rm/=n;
+  /* maxR 用到最远角的距离（种子偏置时也能铺到远端）；da 按接近最大半径定角密度，避免远端射线间裂缝 */
+  const maxR=mr*1.12+sp,da=Math.max(sp/Math.max(mr*.9,sp),.012),step=Math.max(sp*.5,.03);let row=0;
   for(let a=0;a<6.2832;a+=da,row++){const dx=Math.cos(a),dy=Math.sin(a);let inRun=false,rs=0,hadInside=false;
     for(let t=step*.5;t<maxR;t+=step){const x=F.x+dx*t,y=F.y+dy*t,ins=inside(x,y);
       if(ins&&!inRun){inRun=true;rs=t;hadInside=true}else if(!ins&&inRun){inRun=false;if(t-rs>sp*.3)cb(F.x+dx*(t-step),F.y+dy*(t-step),F.x+dx*rs,F.y+dy*rs,row)}}
@@ -838,27 +839,31 @@ function embEnvSquare(sz){const inside=(x,y)=>x>.001&&y>.001&&x<sz-.001&&y<sz-.0
     for(let j=gy-2;j>=0;j--)for(let i=gx-2;i>0;i--){const k=j*gx+i;if(!D[k])continue;D[k]=Math.min(D[k],D[k+1]+1,D[k+gx]+1,D[k+gx+1]+R2,D[k+gx-1]+R2)}
     let mx=0;for(let i=0;i<D.length;i++){D[i]*=res;if(D[i]>mx)mx=D[i]}return{D,gx,gy,res,mx}}}}
 function embFill(f,env,Y,out){const prm=embPrm(Y),rng=rnd(hashStr(f.id||'x')),e=embCtx(out,Y,rng,prm.irr,prm.relief),{ST,knot,satinRow}=e;
-  const inside=env.inside,bb=env.bb,ft=f.type,ang=+fOpt(f,'angle')||0,sp=Math.max(prm.sw*1.3,+fOpt(f,'space')||prm.sw*1.6),sl=prm.sl;
+  const inside=env.inside,bb=env.bb,ft=f.type,ang=+fOpt(f,'angle')||0,sl=prm.sl;
+  /* 行距/针距：由「针距」选项 × 「针大小 ×」(curSS) 决定，和「粗细 ×」解耦——改粗细不再把线痕拉开裂缝 */
+  const sp=Math.max(.08,(+fOpt(f,'space')||prm.sw*1.6)*curSS);
+  /* 缎面线宽：随「粗细 ×」(prm.sw) 变粗，但至少盖住行距，保证填满不留缝 */
+  const satW=Math.max(sp*1.15,prm.sw*1.25);
   const liftS=len=>Math.min(.35,len*.06);
   if(ft==='e_satin'||ft==='e_padded'){const padded=ft==='e_padded';
     if(padded)scanFillR(bb,inside,ang+90,sp*2.2,(a,b,c,d)=>ST(a,b,c,d,.3,0,.04,F_STR));
-    scanFillR(bb,inside,ang,sp,(x0,y0,x1,y1)=>satinRow(x0,y0,x1,y1,sp*1.2,len=>liftS(len)+(padded?prm.pad+.12*Math.min(1,len/2):0),F_STR))}
+    scanFillR(bb,inside,ang,sp,(x0,y0,x1,y1)=>satinRow(x0,y0,x1,y1,satW,len=>liftS(len)+(padded?prm.pad+.12*Math.min(1,len/2):0),F_STR))}
   else if(ft==='e_tatami'){scanFillR(bb,inside,ang,sp,(x0,y0,x1,y1,row,X0,X1,y,ca,sa)=>{const off=(mod(row,3)/3)*sl,P=X=>[X*ca-y*sa,X*sa+y*ca];
     const xs=[X0];for(let X=Math.ceil((X0-off)/sl)*sl+off;X<X1;X+=sl)if(X>X0+sl*.25&&X<X1-sl*.25)xs.push(X);xs.push(X1);
-    for(let i=1;i<xs.length;i++){const[a,b]=P(xs[i-1]),[c,d]=P(xs[i]);ST(a,b,c,d,sp*1.2,0,.05,F_STR)}})}
+    for(let i=1;i<xs.length;i++){const[a,b]=P(xs[i-1]),[c,d]=P(xs[i]);ST(a,b,c,d,satW,0,.05,F_STR)}})}
   else if(ft==='e_longshort'){const Lp=Math.max(sp*3,sl*1.6);scanFillR(bb,inside,ang,sp,(x0,y0,x1,y1,row)=>{const len=Math.hypot(x1-x0,y1-y0);if(len<1e-6)return;const ux=(x1-x0)/len,uy=(y1-y0)/len;
-    for(let s=-((row%2)?Lp*.5:0)-rng()*Lp*.25;s<len;s+=Lp){const a=Math.max(0,s),b=Math.min(len,s+Lp*.94);if(b-a>sp*.4)ST(x0+ux*a,y0+uy*a,x0+ux*b,y0+uy*b,sp*1.2,0,.08,F_STR)}})}
+    for(let s=-((row%2)?Lp*.5:0)-rng()*Lp*.25;s<len;s+=Lp){const a=Math.max(0,s),b=Math.min(len,s+Lp*.94);if(b-a>sp*.4)ST(x0+ux*a,y0+uy*a,x0+ux*b,y0+uy*b,satW,0,.08,F_STR)}})}
   else if(ft==='e_fishbone'){const a=ang*Math.PI/180,ux=Math.cos(a),uy=Math.sin(a),fw=sp*3.5;
     scanFillR(bb,inside,ang+90,sp,(x0,y0,x1,y1,row)=>{const len=Math.hypot(x1-x0,y1-y0);if(len<sp)return;const mx=(x0+x1)/2,my=(y0+y1)/2,ox=(x1-x0)/len*sp*.6,oy=(y1-y0)/len*sp*.6;
       let ax=mx+ox+ux*fw,ay=my+oy+uy*fw,bx=mx-ox+ux*fw,by=my-oy+uy*fw;if(!inside(ax,ay)){ax=mx+ox;ay=my+oy}if(!inside(bx,by)){bx=mx-ox;by=my-oy}
-      ST(x0,y0,ax,ay,sp*1.3,row%2?.03:0,.12,F_STR);ST(x1,y1,bx,by,sp*1.3,row%2?0:.03,.12,F_STR)})}
-  else if(ft==='e_radial'){const F={x:f.seed.x,y:f.seed.y};radialFillR(bb,inside,F,sp,(xo,yo,xi,yi)=>satinRow(xo,yo,xi,yi,sp*1.2,len=>liftS(len)+.12*Math.min(1,len/2),F_STR))}
+      ST(x0,y0,ax,ay,satW,row%2?.03:0,.12,F_STR);ST(x1,y1,bx,by,satW,row%2?0:.03,.12,F_STR)})}
+  else if(ft==='e_radial'){const F={x:f.seed.x,y:f.seed.y};radialFillR(bb,inside,F,sp,(xo,yo,xi,yi)=>satinRow(xo,yo,xi,yi,satW,len=>liftS(len)+.12*Math.min(1,len/2),F_STR))}
   else if(ft==='e_contour'){const DD=env.dist(),{D,gx,gy,res,mx}=DD;
     for(let lv=sp*.6,cnt=0;lv<mx-sp*.1&&cnt<400;lv+=sp,cnt++){const used=new Set();
       for(let j=1;j<gy-1;j++)for(let i=1;i<gx-1;i++){const d=D[j*gx+i];if(d<lv-res*.7||d>lv+res*.7||!d)continue;
         const x=(i+.5)*res,y=(j+.5)*res,qk=Math.round(x/sl)+','+Math.round(y/sl)+','+Math.round(lv/sp);if(used.has(qk))continue;used.add(qk);
         const gxv=D[j*gx+i+1]-D[j*gx+i-1],gyv=D[(j+1)*gx+i]-D[(j-1)*gx+i],l=Math.hypot(gxv,gyv)||1,tx=-gyv/l,ty=gxv/l;
-        ST(x-tx*sl*.42,y-ty*sl*.42,x+tx*sl*.42,y+ty*sl*.42,sp*1.1,0,.05,F_STR)}}}
+        ST(x-tx*sl*.42,y-ty*sl*.42,x+tx*sl*.42,y+ty*sl*.42,satW,0,.05,F_STR)}}}
   else if(ft==='e_seed'||ft==='e_scatter'){const gy=sl;let row=0;
     for(let y=bb.y0+sl*.4;y<bb.y1;y+=gy*.866,row++){for(let x=bb.x0+(row%2?gy/2:0);x<bb.x1;x+=gy){const jx=x+(rng()-.5)*gy*.35,jy=y+(rng()-.5)*gy*.35;if(!inside(jx,jy))continue;
       if(ft==='e_seed')knot(jx,jy,prm.sw*1.6);
