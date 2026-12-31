@@ -1059,15 +1059,19 @@ function regionInside(R){const{gx,gy,res}=R.M;return(x,y)=>{if(S.mode==='border'
    仅用于扫描类刺绣填充（缎面/放射/塔塔米等）；拼接到单元边界（R.open）或太大就返回 null 回退到粗网格。 */
 function fineRegion(f,R){
   if(R.open)return null;const bb0=regionBBox(R);if(!(bb0.x1>bb0.x0+.1&&bb0.y1>bb0.y0+.1))return null;
-  const pad=1.2,x0=bb0.x0-pad,y0=bb0.y0-pad,w=(bb0.x1-bb0.x0)+pad*2,h=(bb0.y1-bb0.y0)+pad*2;
+  /* pad 要够大，让粗网格裁掉的细尖也包含进来 */
+  const pad=2.5,x0=bb0.x0-pad,y0=bb0.y0-pad,w=(bb0.x1-bb0.x0)+pad*2,h=(bb0.y1-bb0.y0)+pad*2;
   const fres=Math.max(.05,Math.sqrt(w*h/2e6)),gx=Math.ceil(w/fres),gy=Math.ceil(h/fres);
   if(gx*gy>2.2e6||gx<4||gy<4)return null;
   const c=mkCanvas(gx,gy),cx=c.getContext('2d');cx.lineCap='round';cx.lineJoin='round';cx.strokeStyle='#000';cx.setTransform(gx/w,0,0,gy/h,-x0*gx/w,-y0*gy/h);
-  const sc=scene(),W=S.W,H=S.H;
-  for(const Ln of sc.lines){cx.lineWidth=Math.max(fres*2.2,yarnOf(Ln.p).r*0.9);for(const[dx,dy]of offsetsFor(Ln.bb,0,0,W,H)){cx.beginPath();Ln.pts.forEach((q,i)=>i?cx.lineTo(q.x+dx,q.y+dy):cx.moveTo(q.x+dx,q.y+dy));if(Ln.closed)cx.closePath();cx.stroke()}}
+  const sc=scene(),W=S.W,H=S.H,LX0=x0-1,LX1=x0+w+1,LY0=y0-1,LY1=y0+h+1;
+  /* 只画落在这块填充附近的线（跳过远处的线，避免每块填充都重画整个场景——提速关键） */
+  for(const Ln of sc.lines){cx.lineWidth=Math.max(fres*2.2,yarnOf(Ln.p).r*0.9);for(const[dx,dy]of offsetsFor(Ln.bb,0,0,W,H)){
+    if(Ln.bb.x2+dx<LX0||Ln.bb.x1+dx>LX1||Ln.bb.y2+dy<LY0||Ln.bb.y1+dy>LY1)continue;
+    cx.beginPath();Ln.pts.forEach((q,i)=>i?cx.lineTo(q.x+dx,q.y+dy):cx.moveTo(q.x+dx,q.y+dy));if(Ln.closed)cx.closePath();cx.stroke()}}
   if(S.mode==='piece'&&activeLoops())for(const loop of activeLoops()){cx.lineWidth=Math.max(fres*2.2,.3);cx.beginPath();loop.forEach((q,i)=>i?cx.lineTo(q.x,q.y):cx.moveTo(q.x,q.y));cx.closePath();cx.stroke()}
   for(const st of(S.stamps||[])){const im=stampImgs[st.id];if(!im||!im.complete||!im.width)continue;const sh=stampH(st),sbb={x1:st.x-sh,y1:st.y-sh,x2:st.x+st.w+sh,y2:st.y+sh+sh};
-    for(const[dx,dy]of offsetsFor(sbb,0,0,W,H)){cx.save();cx.translate(st.x+dx+st.w/2,st.y+dy+sh/2);if(st.rot)cx.rotate(st.rot*Math.PI/180);if(st.fh||st.fv)cx.scale(st.fh?-1:1,st.fv?-1:1);cx.drawImage(im,-st.w/2,-sh/2,st.w,sh);cx.restore()}}
+    for(const[dx,dy]of offsetsFor(sbb,0,0,W,H)){if(sbb.x2+dx<LX0||sbb.x1+dx>LX1||sbb.y2+dy<LY0||sbb.y1+dy>LY1)continue;cx.save();cx.translate(st.x+dx+st.w/2,st.y+dy+sh/2);if(st.rot)cx.rotate(st.rot*Math.PI/180);if(st.fh||st.fv)cx.scale(st.fh?-1:1,st.fv?-1:1);cx.drawImage(im,-st.w/2,-sh/2,st.w,sh);cx.restore()}}
   const d=cx.getImageData(0,0,gx,gy).data,walls=new Uint8Array(gx*gy);for(let i=0;i<walls.length;i++)walls[i]=d[i*4+3]>60?1:0;
   const[sxw,syw]=canon(f.seed.x,f.seed.y);let si=Math.floor((sxw-x0)/fres),sj=Math.floor((syw-y0)/fres);if(si<0||sj<0||si>=gx||sj>=gy)return null;
   let i0=si+sj*gx;
@@ -1076,8 +1080,11 @@ function fineRegion(f,R){
   const push=j=>{if(!reg[j]&&!walls[j]){reg[j]=1;Q[tt++]=j}};
   while(hh<tt){const j=Q[hh++],xx=j%gx,yy=(j-xx)/gx;if(xx>0)push(j-1);if(xx<gx-1)push(j+1);if(yy>0)push(j-gx);if(yy<gy-1)push(j+gx)}
   if(tt<4)return null;
+  /* 用精细网格的实际范围做扫描包围盒（粗网格会裁掉细尖，用它会漏尖） */
+  let fx0=gx,fy0=gy,fx1=0,fy1=0;for(let j=0;j<gy;j++)for(let i=0;i<gx;i++)if(reg[i+j*gx]){if(i<fx0)fx0=i;if(i>fx1)fx1=i;if(j<fy0)fy0=j;if(j>fy1)fy1=j}
+  const bb={x0:x0+fx0*fres,y0:y0+fy0*fres,x1:x0+(fx1+1)*fres,y1:y0+(fy1+1)*fres};
   const inside=(X,Y)=>{const i=Math.floor((X-x0)/fres),j=Math.floor((Y-y0)/fres);if(i<0||j<0||i>=gx||j>=gy)return false;return !!reg[i+j*gx]};
-  return{inside,bb:bb0,fine:{reg,walls,gx,gy,res:fres,x0,y0},
+  return{inside,bb,fine:{reg,walls,gx,gy,res:fres,x0,y0},
     dist:()=>{const D=new Float32Array(gx*gy);for(let k=0;k<gx*gy;k++)D[k]=reg[k]?1e9:0;const R2=Math.SQRT2;
       for(let j=1;j<gy;j++)for(let i=1;i<gx-1;i++){const k=j*gx+i;if(!D[k])continue;D[k]=Math.min(D[k],D[k-1]+1,D[k-gx]+1,D[k-gx-1]+R2,D[k-gx+1]+R2)}
       for(let j=gy-2;j>=0;j--)for(let i=gx-2;i>0;i--){const k=j*gx+i;if(!D[k])continue;D[k]=Math.min(D[k],D[k+1]+1,D[k+gx]+1,D[k+gx+1]+R2,D[k+gx-1]+R2)}
