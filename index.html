@@ -75,6 +75,11 @@ dialog::backdrop{background:rgba(60,55,48,.42)}
 .ctxmenu{position:fixed;z-index:9999;background:var(--pn);border:1px solid var(--ln);border-radius:8px;box-shadow:0 10px 30px rgba(50,40,25,.22);padding:4px;min-width:150px}
 .ctxmenu .cmi{padding:6px 12px;border-radius:5px;cursor:pointer;font-size:12px;color:var(--tx);white-space:nowrap}
 .ctxmenu .cmi:hover{background:var(--pn2)}
+.ctxmenu .cmi{display:flex;justify-content:space-between;gap:22px}.ctxmenu .cmi kbd{font:inherit;color:var(--mu);font-size:11px}
+.ctxmenu .cmh{padding:5px 12px 3px;font-size:11px;color:var(--mu);white-space:nowrap}
+.ctxmenu .cms{height:1px;background:var(--ln);margin:4px 6px}
+.ctxmenu{max-height:calc(100vh - 16px);overflow-y:auto}
+.lay .lk{width:18px;text-align:center;opacity:.22;font-size:11px}.lay:hover .lk{opacity:.6}.lay.locked .lk{opacity:1}.lay.locked .nm{color:var(--mu)}
 .pclist{display:flex;flex-direction:column;gap:3px;margin:4px 0}
 body.en .note:not(#exStatus),body.en #hint,body.en summary small,body.en footer .sc,body.en #lineTip,body.en #fillTip,body.en #stitchTip{display:none}
 body.en .pal button b{display:none}
@@ -117,6 +122,8 @@ body.en .secnav-btn small{font-size:8px;color:var(--mu);font-weight:400}
   <span class="sep"></span>
   <button data-act="undo" title="撤销 Undo (Ctrl+Z)">↶</button>
   <button data-act="redo" title="重做 Redo (Ctrl+Shift+Z)">↷</button>
+  <span class="sep"></span>
+  <label class="chk" title="画线、拖点时自动贴到附近的点、线和素材边缘"><input type="checkbox" id="optSnap" checked>吸附 Snap</label>
   <span class="sep"></span>
   <label class="chk">背景 Bg <select id="bgSel">
     <optgroup label="护眼亮色 Light"><option value="#c7edcc">豆沙绿 Bean green</option><option value="#f3eedf">米黄 Cream</option><option value="#dde5ec">雾蓝 Mist blue</option>
@@ -273,7 +280,7 @@ body.en .secnav-btn small{font-size:8px;color:var(--mu);font-weight:400}
     <div class="row"><button id="btnFlipH" style="flex:1">水平翻转 Flip ↔</button><button id="btnFlipV" style="flex:1">垂直翻转 Flip ↕</button></div>
     <div class="row"><button id="btnGroup" style="flex:1">组合 Group</button><button id="btnUngroup" style="flex:1">解组 Ungroup</button></div>
     <div class="row"><button id="btnDup" style="flex:1">复制 Duplicate</button><button id="btnClose" style="flex:1">闭合/断开 Close/Open</button></div>
-    <div class="row"><button id="btnUp" style="flex:1">上移 Up</button><button id="btnDown" style="flex:1">下移 Down</button><button id="btnDel" style="flex:1">删除 Delete</button></div></div>
+    <div class="row"><button id="btnUp" style="flex:1" title="叠放上移一层 ( ] )">上移 Up</button><button id="btnDown" style="flex:1" title="叠放下移一层 ( [ )">下移 Down</button><button id="btnDel" style="flex:1">删除 Delete</button></div></div>
   </div></details>
 
   <details><summary>⑦ 描图底图 Reference <small>只描图，不导出</small></summary><div class="sec">
@@ -287,7 +294,7 @@ body.en .secnav-btn small{font-size:8px;color:var(--mu);font-weight:400}
   </div></details>
   <input type="file" id="refIn" accept="image/*" hidden>
 
-  <details open><summary>⑧ 图层 Layers <small>上面盖下面</small></summary><div class="sec"><div id="layers"></div><div class="note">双击名字可改名。立体渲染时，高的线会自然压在低的线上面。</div></div></details>
+  <details open><summary>⑧ 图层 Layers <small>上面盖下面</small></summary><div class="sec"><div id="layers"></div><div class="note">双击名字可改名，点 🔒 锁定 / 解锁。上面的层会真的压在下面的层上；同一层的线交叉时自动一上一下。</div></div></details>
 
   <details><summary>⑨ 导出设置 Export</summary><div class="sec">
     <div class="row"><span class="l">单元宽度像素</span><select id="exPx"><option value="1024">1024 px</option><option value="2048">2048 px</option><option value="4096">4096 px</option></select></div>
@@ -298,7 +305,7 @@ body.en .secnav-btn small{font-size:8px;color:var(--mu);font-weight:400}
   </div></details>
 </aside>
 
-<footer><span id="stTool"></span><span id="stPos"></span><span id="stZoom"></span><span class="sc">Ctrl+A 全选 · Ctrl+G 组合 · Ctrl+Shift+G 解组 · Ctrl+Z 撤销 · Ctrl+D 复制 · Delete 删除 · 方向键微移（Shift 加大）· 空格拖动画布 · 滚轮缩放</span></footer>
+<footer><span id="stTool"></span><span id="stPos"></span><span id="stZoom"></span><span class="sc">Ctrl+A 全选 · Ctrl+G 组合 · Ctrl+Shift+G 解组 · Ctrl+Z 撤销 · Ctrl+D 复制 · Delete 删除 · 方向键微移（Shift 加大）· 空格拖动画布 · 滚轮缩放 · Alt 显示曲线控件 · K 锁定 · Shift+K 全部解锁 · ] [ 叠放上下</span></footer>
 </div>
 
 <dialog id="exportDlg"><div class="dlg">
@@ -360,7 +367,7 @@ function migrate(o){const d=defState();const r=Object.assign(d,o);delete r.net;r
   r.sym=Object.assign(defState().sym,o.sym||{});r.style=Object.assign(defState().style,{color:(o.style&&o.style.color)||d.style.color},o.v>=4?o.style:{});r.fills=o.fills||[];r.pieces=o.pieces||[];r.pieceActive=o.pieceActive||0;r.pieceDocs=o.pieceDocs||{};r.unitDoc=o.unitDoc||null;r.arrays=o.arrays||[];r.stamps=(o.stamps||[]).map(st=>{if(st&&st.srcRef&&o.assets&&o.assets[st.srcRef]){const c=Object.assign({},st);c.src=o.assets[st.srcRef];delete c.srcRef;return c}return st});if((o.v||0)<5){if(r.gauge.thread==.5&&r.gauge.hook==1)r.gauge={thread:.3,hook:.75};for(const f of r.fills)delete f.cell}r.ref=Object.assign(defState().ref,o.ref||{});delete r.refData;
   /* 旧版本的线条（刺绣线迹）转成起针锁针，针数跟着长度走 */
   r.paths=(o.paths||[]).map(p=>{const q={id:p.id,name:p.name,nodes:p.nodes,closed:!!p.closed,visible:p.visible!==false,sym:p.sym||{type:'none',n:6,cx:r.W/2,cy:r.H/2},color:p.color||r.style.color,sheen:p.sheen??.4,
-    row:p.row||{kind:'chain',auto:true,st:[],lv:1},yarn:p.yarn||'mercer',thick:p.thick||1};if(p.ss!=null)q.ss=p.ss;if(p.vary!=null)q.vary=p.vary;if(p.prof)q.prof=p.prof;if(p.profZ!=null)q.profZ=p.profZ;if(q.row&&!q.row.lt)q.row.lt=q.row.kind==='ring'?'ring':q.row.kind==='row'?(q.row.st[0]?.t||'sc'):'ch';if(q.row&&q.row.kind==='guide')q.row=null;if(p.g)q.g=p.g;q.nodes.forEach(n=>{if(!n.t)n.t=inferT(n);delete n.w});return q});return r}
+    row:p.row||{kind:'chain',auto:true,st:[],lv:1},yarn:p.yarn||'mercer',thick:p.thick||1};if(p.ss!=null)q.ss=p.ss;if(p.vary!=null)q.vary=p.vary;if(p.prof)q.prof=p.prof;if(p.profZ!=null)q.profZ=p.profZ;if(q.row&&!q.row.lt)q.row.lt=q.row.kind==='ring'?'ring':q.row.kind==='row'?(q.row.st[0]?.t||'sc'):'ch';if(q.row&&q.row.kind==='guide')q.row=null;if(p.g)q.g=p.g;if(p.lock)q.lock=true;if(p.lay)q.lay=p.lay;if(p.cp)q.cp=1;q.nodes.forEach(n=>{if(!n.t)n.t=inferT(n);delete n.w});return q});return r}
 
 /* ============ 历史 ============ */
 let undoS=[],redoS=[],lastPush=0;
@@ -372,9 +379,15 @@ function snapStr(){cacheStampSrc();const st=S.stamps;if(st&&st.length){const lit
 function pushSnap(snap){undoS.push(snap);if(undoS.length>60)undoS.shift();redoS=[];lastPush=performance.now()}
 function hist(){pushSnap(snapStr())}
 function histThrottle(){if(performance.now()-lastPush>700)hist();else lastPush=performance.now()}
-function undo(){if(!undoS.length)return;finishDrawing(true);redoS.push(snapStr());S=JSON.parse(undoS.pop());afterLoad()}
-function redo(){if(!redoS.length)return;undoS.push(snapStr());S=JSON.parse(redoS.pop());afterLoad()}
-function afterLoad(){restoreStampSrc();pruneCaches();stampVer++;loadStamps();loadArrays();const ids=new Set(S.paths.map(p=>p.id));sel=new Set([...sel].filter(i=>ids.has(i)));selNode=null;drawing=null;syncPanel();invalidate()}
+/* 画线途中撤销 / 重做：退一个点或补一个点，笔不断 */
+function keepPen(d,base){const q=d&&getPath(d),one=S.paths.find(p=>p.nodes.length<2);
+  const go=(p,b)=>{drawing=p.id;drawBase=b;sel=new Set([p.id]);selNode={pid:p.id,idx:p.nodes.length-1}};
+  if(penTool()&&q&&!q.closed&&q.nodes.length>base)go(q,base);else if(penTool()&&one&&one.nodes.length)go(one,0);
+  if(S.paths.some(p=>p.nodes.length<2&&p.id!==drawing))S.paths=S.paths.filter(p=>p.nodes.length>=2||p.id===drawing);
+  syncPanel();invalidate()}
+function undo(){if(!undoS.length)return;const d=drawing,b=drawBase;redoS.push(snapStr());S=JSON.parse(undoS.pop());afterLoad();keepPen(d,b)}
+function redo(){if(!redoS.length)return;const d=drawing,b=drawBase;undoS.push(snapStr());S=JSON.parse(redoS.pop());afterLoad();keepPen(d,b)}
+function afterLoad(){restoreStampSrc();pruneCaches();stampVer++;loadStamps();loadArrays();const ids=new Set(S.paths.filter(p=>!p.lock).map(p=>p.id));sel=new Set([...sel].filter(i=>ids.has(i)));selNode=null;selNodes.clear();drag=null;drawing=null;drawRev=false;syncPanel();invalidate()}
 
 /* ============ 曲线几何 ============ */
 const cub=(p0,p1,p2,p3,t)=>{const u=1-t;return u*u*u*p0+3*u*u*t*p1+3*u*t*t*p2+t*t*t*p3};
@@ -390,18 +403,29 @@ function splineCtrl(K){const n=K.length-1,p1=[],p2=[];if(n<1)return null;
   const X=[],Y=[];X[n-1]=rx[n-1]/b[n-1];Y[n-1]=ry[n-1]/b[n-1];for(let i=n-2;i>=0;i--){X[i]=(rx[i]-c[i]*X[i+1])/b[i];Y[i]=(ry[i]-c[i]*Y[i+1])/b[i]}
   for(let i=0;i<n;i++){p1.push({x:X[i],y:Y[i]});p2.push(i<n-1?{x:2*K[i+1].x-X[i+1],y:2*K[i+1].y-Y[i+1]}:{x:(K[n].x+X[n-1])/2,y:(K[n].y+Y[n-1])/2})}
   return{p1,p2}}
-function updateAuto(p){const ns=p.nodes,n=ns.length;if(!n)return;
+/* 新画的线（p.cp）用向心参数化的 C2 样条：点疏密不均也不会鼓包、打圈；两端若有手调过的控件就顺着它的方向接上 */
+function splineCP(K,d0,d1){const n=K.length-1,p1=[],p2=[];if(n<1)return null;const h=[];for(let i=0;i<n;i++)h.push(Math.max(.03,Math.sqrt(Math.hypot(K[i+1].x-K[i].x,K[i+1].y-K[i].y))));
+  const a=[],b=[],c=[],X=[],Y=[],dx=i=>(K[i+1].x-K[i].x)/h[i],dy=i=>(K[i+1].y-K[i].y)/h[i];
+  for(let i=0;i<=n;i++){
+    if(i===0){a[0]=0;if(d0){b[0]=1;c[0]=0;X[0]=3*d0.x/h[0];Y[0]=3*d0.y/h[0]}else{b[0]=2;c[0]=1;X[0]=3*dx(0);Y[0]=3*dy(0)}}
+    else if(i===n){c[n]=0;if(d1){a[n]=0;b[n]=1;X[n]=3*d1.x/h[n-1];Y[n]=3*d1.y/h[n-1]}else{a[n]=1;b[n]=2;X[n]=3*dx(n-1);Y[n]=3*dy(n-1)}}
+    else{a[i]=h[i];b[i]=2*(h[i-1]+h[i]);c[i]=h[i-1];X[i]=3*(h[i]*dx(i-1)+h[i-1]*dx(i));Y[i]=3*(h[i]*dy(i-1)+h[i-1]*dy(i))}}
+  for(let i=1;i<=n;i++){const m=a[i]/b[i-1];b[i]-=m*c[i-1];X[i]-=m*X[i-1];Y[i]-=m*Y[i-1]}
+  X[n]/=b[n];Y[n]/=b[n];for(let i=n-1;i>=0;i--){X[i]=(X[i]-c[i]*X[i+1])/b[i];Y[i]=(Y[i]-c[i]*Y[i+1])/b[i]}
+  for(let i=0;i<n;i++){p1.push({x:K[i].x+X[i]*h[i]/3,y:K[i].y+Y[i]*h[i]/3});p2.push({x:K[i+1].x-X[i+1]*h[i]/3,y:K[i+1].y-Y[i+1]*h[i]/3})}
+  return{p1,p2}}
+function updateAuto(p){const ns=p.nodes,n=ns.length;if(!n)return;const spl=p.cp?splineCP:K=>splineCtrl(K);
   for(const k of ns)if(k.t==='corner'&&k.ix==null){k.ix=k.ox=k.x;k.iy=k.oy=k.y}
   if(!ns.some(k=>k.t==='auto'))return;
   if(n<2)return;
   if(p.closed&&ns.every(k=>k.t==='auto')){/* 全是曲线点的闭合线：把点重复三遍算，取中间那一遍，首尾也平滑 */
     if(n<3){for(const k of ns){k.ix=k.ox=k.x;k.iy=k.oy=k.y}return}
-    const K=[...ns,...ns,...ns,ns[0]],sp=splineCtrl(K);for(let i=0;i<n;i++){const k=ns[i];k.ox=sp.p1[n+i].x;k.oy=sp.p1[n+i].y;k.ix=sp.p2[n+i-1].x;k.iy=sp.p2[n+i-1].y}return}
+    const K=[...ns,...ns,...ns,ns[0]],sp=spl(K);for(let i=0;i<n;i++){const k=ns[i];k.ox=sp.p1[n+i].x;k.oy=sp.p1[n+i].y;k.ix=sp.p2[n+i-1].x;k.iy=sp.p2[n+i-1].y}return}
   /* 按非曲线点切成一段段，每段单独算 */
   let start=0;if(p.closed)start=ns.findIndex(k=>k.t!=='auto');
   const seq=[];for(let k=0;k<(p.closed?n+1:n);k++)seq.push((start+k)%n);
   let run=[seq[0]];
-  const flush=()=>{if(run.length<2)return;const K=run.map(i=>ns[i]),sp=splineCtrl(K),m=run.length-1;
+  const flush=()=>{if(run.length<2)return;const K=run.map(i=>ns[i]),m=run.length-1,A=K[0],B=K[m],hv=(x,y)=>Math.hypot(x,y)>1e-6?{x,y}:null,sp=spl(K,A.t!=='auto'?hv(A.ox-A.x,A.oy-A.y):null,B.t!=='auto'?hv(B.x-B.ix,B.y-B.iy):null);
     for(let q=0;q<=m;q++){const k=ns[run[q]];if(k.t!=='auto')continue;
       if(q>0)( k.ix=sp.p2[q-1].x,k.iy=sp.p2[q-1].y);else{k.ix=k.x;k.iy=k.y}
       if(q<m){k.ox=sp.p1[q].x;k.oy=sp.p1[q].y}else{k.ox=k.x;k.oy=k.y}}};
@@ -626,7 +650,7 @@ function scene(){if(sceneC&&sceneC.v===sceneVer)return sceneC;resolveStampAttach
   for(const p of S.paths){if(!p.visible||p.nodes.length<2)continue;const f=flat(p);let pbb=null;
     symMats(p.sym).forEach((m,ci)=>{const pts=f.map(q=>{const[x,y]=xf(m,q.x,q.y);return{x,y}});const bb=bboxOf(pts);lines.push({p,ci,pts,closed:p.closed,bb,sim:!!(p.row&&p.row.lt!=='none')});pbb=pbb?{x1:Math.min(pbb.x1,bb.x1),y1:Math.min(pbb.y1,bb.y1),x2:Math.max(pbb.x2,bb.x2),y2:Math.max(pbb.y2,bb.y2)}:{x1:bb.x1,y1:bb.y1,x2:bb.x2,y2:bb.y2}});
     let h=2166136261>>>0;const nd=p.nodes;for(let i=0;i<nd.length;i++){const n=nd[i];h=Math.imul(h^((n.x*1000)|0),16777619)>>>0;h=Math.imul(h^((n.y*1000)|0),16777619)>>>0;h=Math.imul(h^((n.ix*1000)|0),16777619)>>>0;h=Math.imul(h^((n.iy*1000)|0),16777619)>>>0;h=Math.imul(h^((n.ox*1000)|0),16777619)>>>0;h=Math.imul(h^((n.oy*1000)|0),16777619)>>>0}
-    h=Math.imul(h^(p.closed?1:0),16777619)>>>0;h=Math.imul(h^hashStr(JSON.stringify(p.sym||0)),16777619)>>>0;
+    h=Math.imul(h^(p.closed?1:0),16777619)>>>0;if(p.lay)h=Math.imul(h^(p.lay+4096),16777619)>>>0;h=Math.imul(h^hashStr(JSON.stringify(p.sym||0)),16777619)>>>0;
     info.push({id:p.id,bb:pbb,nh:h})}
   const localSig=new Map();
   for(const a of info){let sgn=a.nh>>>0,ab=a.bb;if(ab)for(const b of info){if(b===a||!b.bb)continue;if(b.bb.x1<=ab.x2+2&&b.bb.x2>=ab.x1-2&&b.bb.y1<=ab.y2+2&&b.bb.y2>=ab.y1-2)sgn=Math.imul(sgn,31)+b.nh>>>0}localSig.set(a.id,sgn)}
@@ -663,7 +687,7 @@ function envFor(p,ci,pts,closed,r){const sc=scene(),k=p.id+':'+ci;let e=sc.env.g
           if(nearEnd(pts,closed)||nearEnd(Q,L.closed))continue;
           const[cx,cy]=canon(X.x,X.y),ids=[p.id+':'+ci,L.p.id+':'+L.ci].sort().join('|');
           let over=hashKey(ids+Math.round(cx*20)+','+Math.round(cy*20))===1;if((p.id+':'+ci)>(L.p.id+':'+L.ci))over=!over;
-          if(self)over=dx>0||(dx===0&&dy>0);e.cross.push({x:X.x,y:X.y,over})}}}}
+          if(self)over=dx>0||(dx===0&&dy>0);else if((p.lay||0)!==(L.p.lay||0))over=(p.lay||0)>(L.p.lay||0);e.cross.push({x:X.x,y:X.y,over})}}}}
   sc.env.set(k,e);return e}
 /* 交叉处把线抬高或压低 */
 function applyCross(curves,cross,r,rho){if(!cross.length)return;const A=r*2.1;
@@ -1494,7 +1518,7 @@ void main(){vec2 p0=a_p.xy,p1=a_p.zw,dv=p1-p0;float len=length(dv);vec2 a=len>1e
 const FS=`#version 300 es
 precision highp float;
 in vec2 v_sd;flat in float v_len;flat in vec4 v_m;flat in vec4 v_c;flat in vec2 v_a;flat in float v_s;flat in vec2 v_t;
-uniform int u_mode;uniform sampler2D u_mask;uniform vec2 u_size;uniform float u_hasMask;uniform float u_zmax;uniform float u_flip;uniform float u_nstr;uniform float u_px;
+uniform int u_mode;uniform sampler2D u_mask;uniform vec2 u_size;uniform float u_hasMask;uniform float u_zmax;uniform float u_flip;uniform float u_nstr;uniform float u_px;uniform float u_nlay;
 out vec4 o;
 const float PI=3.14159265;
 float R,Z0,LIFT,LEN,PL,RO;bool CONT,TW,STRD,DOT,D3;
@@ -1524,7 +1548,8 @@ void main(){R=v_m.x;Z0=v_m.y;LIFT=v_m.z;LEN=v_len;int fl=int(v_m.w+.5);CONT=(fl&
  if(hl<0.)hl=h-e*2.5;if(hr<0.)hr=h-e*2.5;if(hd<0.)hd=h-e*2.5;if(hu<0.)hu=h-e*2.5;
  float dhs=(hr-hl)/(2.*e),dhd=(hu-hd)/(2.*e);
  vec3 nl=normalize(vec3(-dhs,-dhd,1.));vec2 a=v_a,n=vec2(-a.y,a.x);vec3 N=normalize(vec3(a*nl.x+n*nl.y,nl.z));
- gl_FragDepth=1.-clamp(h/u_zmax,0.,1.)*.999;
+ /* 叠放层：先比层，再比高度；上层整体抬高一点，才有压在上面的影子和起伏 */
+ float ly=float(fl/64),hz=h;h=min(h+min(ly,8.)*.1,max(h,u_zmax));gl_FragDepth=1.-(ly+clamp(hz/u_zmax,0.,1.)*.999)/u_nlay;
  if(u_mode==1){vec3 nn=normalize(vec3(N.xy*u_nstr,N.z));o=vec4(nn.x*.5+.5,-nn.y*u_flip*.5+.5,nn.z*.5+.5,1.);return;}
  if(u_mode==2){o=vec4(vec3(clamp(h/u_zmax,0.,1.)),1.);return;}
  vec3 L1=normalize(vec3(-.45,-.55,.72)),L2=normalize(vec3(.55,.35,.55)),V=vec3(0.,0.,1.);
@@ -1533,8 +1558,8 @@ void main(){R=v_m.x;Z0=v_m.y;LIFT=v_m.z;LEN=v_len;int fl=int(v_m.w+.5);CONT=(fl&
  vec3 Hh=normalize(L1+V);float th=dot(T,Hh),st=sqrt(max(0.,1.-th*th));
  float met=step(1.001,v_c.a),shn=v_c.a-met;
  float spec=(pow(st,90.)*.75+pow(st,14.)*.12)*shn*(1.+met*1.6);
- float rel=clamp((h-hcAt(s)+R)/(2.*R),0.,1.);
- float ao=mix(.55,1.,pow(rel,.8))*mix(.84,1.,clamp(h/(R*2.2+.35),0.,1.));
+ float rel=clamp((hz-hcAt(s)+R)/(2.*R),0.,1.);
+ float ao=mix(.55,1.,pow(rel,.8))*mix(.84,1.,clamp(hz/(R*2.2+.35),0.,1.));
  float fn=vnoise(vec2(s/R*3.,d/R*1.5+v_s*7.));
  vec3 base=v_c.rgb*(.93+.12*fn);
  vec3 col=base*(.36+diff*.78)*ao*(1.-met*.25)+base*.05*(1.-rel)+vec3(spec)*(.35+.65*ao)*mix(mix(vec3(1.),v_c.rgb,.35),v_c.rgb*1.4,met);
@@ -1576,28 +1601,30 @@ function readFB(f,x,y,w,h){const gl=G.gl;gl.bindFramebuffer(gl.FRAMEBUFFER,f);co
   const c=mkCanvas(w,h),cx=c.getContext('2d'),id=cx.createImageData(w,h),row=w*4;for(let j=0;j<h;j++)id.data.set(buf.subarray((h-1-j)*row,(h-j)*row),j*row);cx.putImageData(id,0,0);return c}
 function downscale(c,w,h){if(c.width===w&&c.height===h)return c;const o=mkCanvas(w,h),x=o.getContext('2d');x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(c,0,0,w,h);return o}
 function editingPathIds(){const s=new Set();if(typeof drawing!=='undefined'&&drawing)s.add(drawing);const d=(typeof drag!=='undefined')?drag:null;if(!d)return s;if(d.orig)for(const o of d.orig)s.add(o.id);if(d.pid)s.add(d.pid);if(d.link)for(const l of d.link)s.add(l.pid);if(d.weld)for(const w of d.weld)s.add(w.pid);return s;}
+/* 叠放层 lay（整数，默认 0）压缩成 0..31 的名次；全是 0 时和以前的画面完全一样 */
+function layRanks(){const v=[...new Set([...S.paths,...S.fills].map(q=>q.lay||0))].sort((a,b)=>a-b),m=new Map(v.map((x,i)=>[x,Math.min(31,i)])),f=q=>m.get(q.lay||0)||0;f.n=Math.max(1,Math.min(32,v.length));return f}
 /* 渲染任意矩形区域（mm）：返回颜色（带阴影、透明底）、法线、高度三张图 */
 function renderRegion(rx,ry,rw,rh,pw,ph,ssWant,want=['c','n','h'],parts={}){const gl=glInit();const sx=pw/rw,sy=ph/rh,mpx=Math.ceil(1.6*Math.max(sx,sy));
   let ss=ssWant||1;while(ss>1&&((pw+2*mpx)*ss>G.max||(ph+2*mpx)*ss>G.max||pw*ph*ss*ss>4200*4200))ss--;
   const W=(pw+2*mpx)*ss,H=(ph+2*mpx)*ss;if(W>G.max||H>G.max)throw new Error(`尺寸 ${W}×${H} 超过显卡上限 ${G.max}，请降低导出像素`);
   const vx=rx-mpx/sx,vy=ry-mpx/sy,vw=rw+2*mpx/sx,vh=rh+2*mpx/sy,mmpx=Math.max(vw/W,vh/H);
   /* 收集实例 */
-  const vis=S.paths.filter(p=>p.visible),lists=[];let n=0;
+  const vis=S.paths.filter(p=>p.visible),lists=[];let n=0;const rank=layRanks();
   const hasMask=0;if(parts.prims){lists.push([parts.prims,0,0]);n+=parts.prims.length}
-  else{const _edit=interacting?editingPathIds():null;for(const p of vis){const lo=lineOff.get(p.id);const g=lo?(dragGeom.get(p.id)||geoCache.get(p.id)||geom(p)):((_edit&&!_edit.has(p.id)&&geoCache.get(p.id))?geoCache.get(p.id):geom(p));if(!g.prims.length)continue;const ox=lo?lo[0]:0,oy=lo?lo[1]:0,bb=lo?{x1:g.bbox.x1+ox,y1:g.bbox.y1+oy,x2:g.bbox.x2+ox,y2:g.bbox.y2+oy}:g.bbox;for(const[dx,dy]of offsetsFor(bb,vx,vy,vw,vh)){lists.push([g.prims,dx+ox,dy+oy]);n+=g.prims.length}}
-    for(const f of S.fills){if(f.visible===false)continue;const g=(interacting&&fillCache.get(f.id))?fillCache.get(f.id):fillGeom(f);if(!g.prims.length)continue;const o=fillOff.get(f.id)||[0,0],bb={x1:g.bbox.x1+o[0],y1:g.bbox.y1+o[1],x2:g.bbox.x2+o[0],y2:g.bbox.y2+o[1]};for(const[dx,dy]of offsetsFor(bb,vx,vy,vw,vh)){lists.push([g.prims,dx+o[0],dy+o[1]]);n+=g.prims.length}}}
+  else{const _edit=interacting?editingPathIds():null;for(const p of vis){const lo=lineOff.get(p.id);const g=lo?(dragGeom.get(p.id)||geoCache.get(p.id)||geom(p)):((_edit&&!_edit.has(p.id)&&geoCache.get(p.id))?geoCache.get(p.id):geom(p));if(!g.prims.length)continue;const ox=lo?lo[0]:0,oy=lo?lo[1]:0,bb=lo?{x1:g.bbox.x1+ox,y1:g.bbox.y1+oy,x2:g.bbox.x2+ox,y2:g.bbox.y2+oy}:g.bbox;for(const[dx,dy]of offsetsFor(bb,vx,vy,vw,vh)){lists.push([g.prims,dx+ox,dy+oy,rank(p)]);n+=g.prims.length}}
+    for(const f of S.fills){if(f.visible===false)continue;const g=(interacting&&fillCache.get(f.id))?fillCache.get(f.id):fillGeom(f);if(!g.prims.length)continue;const o=fillOff.get(f.id)||[0,0],bb={x1:g.bbox.x1+o[0],y1:g.bbox.y1+o[1],x2:g.bbox.x2+o[0],y2:g.bbox.y2+o[1]};for(const[dx,dy]of offsetsFor(bb,vx,vy,vw,vh)){lists.push([g.prims,dx+o[0],dy+o[1],rank(f)]);n+=g.prims.length}}}
   if(!G._A||G._A.length<n*15)G._A=new Float32Array(Math.max(16,n)*15);
   const A=G._A;let k=0;const cx1=vx,cy1=vy,cx2=vx+vw,cy2=vy+vh;
   /* 只把落在当前视口内的图元塞进实例数组：看一小块就只画一小块，平移/缩放都便宜 */
-  for(const[pr,dx,dy]of lists)for(const q of pr){const r=q.r,ax=q.x0+dx,bx=q.x1+dx,ay=q.y0+dy,by=q.y1+dy;
+  for(const[pr,dx,dy,rk=0]of lists)for(const q of pr){const r=q.r,ax=q.x0+dx,bx=q.x1+dx,ay=q.y0+dy,by=q.y1+dy;
     if((ax<bx?ax:bx)-r>cx2||(ax>bx?ax:bx)+r<cx1||(ay<by?ay:by)-r>cy2||(ay>by?ay:by)+r<cy1)continue;
-    const c=rgbF(q.c);A[k++]=ax;A[k++]=ay;A[k++]=bx;A[k++]=by;A[k++]=r;A[k++]=q.z;A[k++]=q.lift;A[k++]=q.f;A[k++]=c[0];A[k++]=c[1];A[k++]=c[2];A[k++]=q.sh;A[k++]=q.sd;A[k++]=q.t0??0;A[k++]=q.t1??1}
+    const c=rgbF(q.c);A[k++]=ax;A[k++]=ay;A[k++]=bx;A[k++]=by;A[k++]=r;A[k++]=q.z;A[k++]=q.lift;A[k++]=q.f+rk*64;A[k++]=c[0];A[k++]=c[1];A[k++]=c[2];A[k++]=q.sh;A[k++]=q.sd;A[k++]=q.t0??0;A[k++]=q.t1??1}
   n=k/15;
   glTargets(W,H);gl.viewport(0,0,W,H);
   gl.useProgram(G.p1);gl.bindVertexArray(G.vao);gl.bindBuffer(gl.ARRAY_BUFFER,G.ib);gl.bufferData(gl.ARRAY_BUFFER,A.subarray(0,k),gl.STREAM_DRAW);
   const U=(p,nm)=>gl.getUniformLocation(p,nm);
   gl.uniform4f(U(G.p1,'u_view'),vx,vy,vw,vh);gl.uniform1f(U(G.p1,'u_px'),mmpx);gl.uniform2f(U(G.p1,'u_size'),W,H);gl.uniform1f(U(G.p1,'u_hasMask'),hasMask);
-  gl.uniform1f(U(G.p1,'u_zmax'),ZMAX);gl.uniform1f(U(G.p1,'u_flip'),S.exp.flipY?-1:1);gl.uniform1f(U(G.p1,'u_nstr'),+S.exp.strength||1);
+  gl.uniform1f(U(G.p1,'u_zmax'),ZMAX);gl.uniform1f(U(G.p1,'u_nlay'),parts.prims?1:rank.n);gl.uniform1f(U(G.p1,'u_flip'),S.exp.flipY?-1:1);gl.uniform1f(U(G.p1,'u_nstr'),+S.exp.strength||1);
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,G.mask);gl.uniform1i(U(G.p1,'u_mask'),0);
   /* 交互时(平移/缩放/拖动)走快速通道：只画带光照的颜色，跳过最贵的阴影/AO 合成通道(每像素几十次采样)和高度/法线通道。静止后再出完整质量 */
   const fast=(typeof interacting!=='undefined'&&interacting)&&!(typeof exporting!=='undefined'&&exporting)&&want.length===1&&want[0]==='c';
@@ -1623,7 +1650,10 @@ let tile=null,tileN=null,tilePPM=0,tileSS=0,dirty=true,raf=0,interacting=false,w
 let stampTile=null,stampTileV=-1,stampTilePPM=0,stampVer=0;
 let vtile=null,vtileN=null,vReg=null,vPPM=0,canvasTab=null,viewClip=null,silTile=null,silKey='';
 let hoverLine=null,hoverSnap=null,hoverAnc=null,tool='pen',sel=new Set(),selNode=null,selNodes=new Set(),drawing=null,drag=null,spaceDown=false,mouse={x:0,y:0},pickCenter=false;
-const opt={view:'both',dim:true,normal:false,bg:'#f3eedf',lang:'zh'};
+/* altDown：按住 Alt 才显示曲线控件；drawRev：从线头（第一个点）接着画；drawBase：这次落笔前已有的点数；penClick：上一次单击点的记录，双击时用来撤回 */
+let altDown=false,drawRev=false,drawBase=0,penClick=null,hoverAdd=null,hoverFree=null,ptrK=1;
+const penTool=()=>tool==='pen'||tool==='curv',editTool=()=>penTool()||tool==='direct';
+const opt={view:'both',dim:true,normal:false,bg:'#f3eedf',lang:'zh',snap:true};
 const toMM=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left-V.ox)/V.s,y:(e.clientY-r.top-V.oy)/V.s}};
 const sX=x=>x*V.s+V.ox,sY=y=>y*V.s+V.oy;
 function resize(){const r=cv.parentElement.getBoundingClientRect();dpr=window.devicePixelRatio||1;cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr);cv.style.width=r.width+'px';cv.style.height=r.height+'px';schedule()}
@@ -1636,6 +1666,10 @@ function pruneCaches(){const pid=new Set(S.paths.map(p=>p.id)),fid=new Set(S.fil
 /* 编辑时先出粗略填充(快)，停手约 350ms 后再后台精算成平滑版，把那次 ~100ms 的精算挪出关键路径 */
 function deferFine(){fineFills=false;clearTimeout(fineT);fineT=setTimeout(()=>{fineFills=true;dirty=true;vReg=null;schedule()},350)}
 function invalidate(){for(const p of S.paths)updateAuto(p);pruneCaches();sceneVer++;dirty=true;vReg=null;deferFine();schedule();clearTimeout(saveT);saveT=setTimeout(autosave,800)}
+/* 只动了还没转化的结构线：针脚画面不变，只重画线条，不重新渲染蕾丝（钢笔跟手的关键） */
+const plainLine=id=>{const p=getPath(id);return !p||(!p.row||p.row.lt==='none')&&!S.paths.some(q=>q.row&&q.row.base===id)};
+const liteDrag=d=>!!d&&['anchor','handle','newpt','pull','addpt'].includes(d.type)&&plainLine(d.pid)&&(d.link||[]).every(l=>plainLine(l.pid));
+function invalidateLine(){for(const p of S.paths)updateAuto(p);sceneVer++;schedule();clearTimeout(saveT);saveT=setTimeout(autosave,800)}
 /* 只改了填充参数（不动结构线/素材/区域）：不 bump sceneVer，墙体栅格与区域漫水缓存复用，只重算填充图元 */
 function invalidateFill(){dirty=true;vReg=null;interacting=true;deferFine();schedule();clearTimeout(saveT);saveT=setTimeout(autosave,800)}
 function schedule(){if(!raf)raf=requestAnimationFrame(frame)}
@@ -1696,9 +1730,10 @@ function draw(){const w=cv.width/dpr,h=cv.height/dpr;ctx.setTransform(dpr,0,0,dp
     ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.globalAlpha=.5;
     for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){if(!i&&!j)continue;const[dx,dy]=latOff(i,j);ctx.drawImage(sil,sX(dx),sY(dy),W*V.s,H*V.s)}
     ctx.globalAlpha=1;}}
+  drawStamps(true);/* 放在线下面的素材 */
   /* 主视窗：全密度贴片（与导出一致） */
   if(img&&vReg){ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.globalAlpha=1;ctx.drawImage(img,sX(vReg.rx),sY(vReg.ry),vReg.rw*V.s,vReg.rh*V.s)}
-  drawStamps();
+  drawStamps(false);
   drawArrays();
   if(piece)drawBaselines();
   if(S.ref.top)drawRef();
@@ -1710,17 +1745,17 @@ function draw(){const w=cv.width/dpr,h=cv.height/dpr;ctx.setTransform(dpr,0,0,dp
   if(!piece){ctx.strokeStyle='#7f766b';ctx.lineWidth=1.2;ctx.strokeRect(sX(0)+.5,sY(0)+.5,W*V.s,H*V.s)}
   /* 路径叠加层 */
   for(const p of S.paths){if(!p.visible)continue;const isSel=sel.has(p.id)||p.id===drawing,conv=!!(p.row&&p.row.lt!=='none');if(opt.view==='sim'&&!isSel)continue;
-    const mats=symMats(p.sym);if(mats.length>1){ctx.strokeStyle=isSel?'rgba(47,140,255,.6)':opt.view==='struct'||!conv?inkCol():'rgba(25,25,28,.25)';ctx.globalAlpha=isSel?1:.55;ctx.lineWidth=1;ctx.setLineDash([3,3]);
+    const mats=symMats(p.sym);if(mats.length>1){ctx.strokeStyle=isSel?'rgba(47,140,255,.6)':opt.view==='struct'||!conv?inkCol():'rgba(25,25,28,.25)';ctx.globalAlpha=isSel?1:p.lock?.25:.55;ctx.lineWidth=1;ctx.setLineDash([3,3]);
       for(let k=1;k<mats.length;k++){ctx.beginPath();bezPath(ctx,xfNodes(mats[k],p.nodes),p.closed);ctx.stroke()}ctx.setLineDash([]);ctx.globalAlpha=1}
-    const ink=opt.view==='struct'||!conv;ctx.strokeStyle=isSel?'#2f8cff':ink?inkCol():'rgba(25,25,28,.35)';ctx.lineWidth=isSel?1.6:ink?1.4:1;ctx.beginPath();bezPath(ctx,p.nodes,p.closed);ctx.stroke();
+    const ink=opt.view==='struct'||!conv;ctx.strokeStyle=isSel?'#2f8cff':ink?inkCol():'rgba(25,25,28,.35)';ctx.lineWidth=isSel?1.6:ink?1.4:1;if(p.lock)ctx.globalAlpha=.4;ctx.beginPath();bezPath(ctx,p.nodes,p.closed);ctx.stroke();ctx.globalAlpha=1;
 }
   const showAnchors=tool!=='select'||targets().reduce((a,p)=>a+p.nodes.length,0)<=300;
-  for(const p of S.paths){if(!showAnchors||tool==='stitch')break;if(!(sel.has(p.id)||p.id===drawing)||!p.visible)continue;
+  for(const p of S.paths){if(!showAnchors||tool==='stitch'||tool==='fill')break;if(!(sel.has(p.id)||p.id===drawing)||!p.visible)continue;
     p.nodes.forEach((n,i)=>{const ax=sX(n.x),ay=sY(n.y);
       const on=(selNode&&selNode.pid===p.id&&selNode.idx===i)||selNodes.has(p.id+'|'+i);ctx.fillStyle=on?'#5fb4ff':'#fff';ctx.strokeStyle='#2f7fd0';ctx.lineWidth=1.2;
       if(n.j){ctx.save();ctx.translate(ax,ay);ctx.rotate(Math.PI/4);ctx.fillStyle=on?'#ffcf6b':'#fff';ctx.strokeStyle='#d98a2b';ctx.lineWidth=1.3;ctx.fillRect(-3.3,-3.3,6.6,6.6);ctx.strokeRect(-3.3,-3.3,6.6,6.6);ctx.restore();return}
-      if(n.t==='corner'){ctx.fillRect(ax-3.5,ay-3.5,7,7);ctx.strokeRect(ax-3.5,ay-3.5,7,7)}else{if(n.t==='auto'&&!on)ctx.fillStyle='#bfe0ff';ctx.beginPath();ctx.arc(ax,ay,4,0,6.283);ctx.fill();ctx.stroke()}})}
-  /* 手柄：选中的点和它两边的点（钢笔、直接选择下显示，弯度钢笔的曲线点没有手柄） */
+      if(n.t==='corner'){ctx.fillRect(ax-3.5,ay-3.5,7,7);ctx.strokeRect(ax-3.5,ay-3.5,7,7)}else{if(!on)ctx.fillStyle='#bfe0ff';ctx.beginPath();ctx.arc(ax,ay,4,0,6.283);ctx.fill();ctx.stroke()}})}
+  /* 曲线控件：按住 Alt 才显示（拖控件的过程中一直显示） */
   for(const h of visHandles()){const n=h.p.nodes[h.i],hx=h.side==='i'?n.ix:n.ox,hy=h.side==='i'?n.iy:n.oy;ctx.strokeStyle='rgba(47,127,208,.9)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(sX(n.x),sY(n.y));ctx.lineTo(sX(hx),sY(hy));ctx.stroke();
     ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(sX(hx),sY(hy),3.5,0,6.283);ctx.fill();ctx.stroke()}
   /* 钢笔/弯度钢笔的预览线 */
@@ -1728,19 +1763,22 @@ function draw(){const w=cv.width/dpr,h=cv.height/dpr;ctx.setTransform(dpr,0,0,dp
     ctx.beginPath();ctx.moveTo(H.X[1],H.Y[0]);ctx.lineTo(H.rot.x,H.rot.y+5);ctx.stroke();ctx.fillStyle='#fff';ctx.strokeStyle='#2f7fd0';ctx.lineWidth=1.2;
     for(const h of H.hs){ctx.fillRect(h.x-4,h.y-4,8,8);ctx.strokeRect(h.x-4,h.y-4,8,8)}ctx.beginPath();ctx.arc(H.rot.x,H.rot.y,5,0,6.283);ctx.fill();ctx.stroke();
     if(drag&&drag.type==='xf'&&drag.label){ctx.font='12px system-ui';const tw=ctx.measureText(drag.label).width;ctx.fillStyle='rgba(30,31,35,.85)';ctx.fillRect(H.X[1]-tw/2-6,H.Y[2]+10,tw+12,20);ctx.fillStyle='#ada393';ctx.fillText(drag.label,H.X[1]-tw/2,H.Y[2]+24)}}}
-  if(hoverLine&&!drag&&hoverLine.visible){ctx.strokeStyle='rgba(95,180,255,.9)';ctx.lineWidth=3;ctx.beginPath();bezPath(ctx,hoverLine.nodes,hoverLine.closed);ctx.stroke();
-    if(tool==='pen'||tool==='curv'){const lab='单击：选中这条线 · Shift+单击：从这里起新线';ctx.font='12px system-ui';const tw=ctx.measureText(lab).width,X=sX(mouse.x)+14,Y=sY(mouse.y)+22;ctx.fillStyle='rgba(30,31,35,.88)';ctx.fillRect(X-5,Y-14,tw+10,20);ctx.fillStyle='#ada393';ctx.fillText(lab,X,Y)}}
-  if((tool==='pen'||tool==='curv')&&hoverAnc&&!drag&&!drawing){const n=hoverAnc.p.nodes[hoverAnc.i],a=sX(n.x),b=sY(n.y),end=!hoverAnc.p.closed&&hoverAnc.p.nodes.length>1&&(hoverAnc.i===0||hoverAnc.i===hoverAnc.p.nodes.length-1);
-    ctx.strokeStyle='rgba(95,180,255,.9)';ctx.lineWidth=2;ctx.beginPath();bezPath(ctx,hoverAnc.p.nodes,hoverAnc.p.closed);ctx.stroke();
-    ctx.fillStyle='#6b6258';ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(a,b,6,0,6.283);ctx.fill();ctx.stroke();
-    const lab=end?'单击：接着这条线画 · Shift+单击：从这里起一条新线':'单击：从这个点接出一条新线';ctx.font='12px system-ui';const tw=ctx.measureText(lab).width,X=a+14,Y=b+22;ctx.fillStyle='rgba(30,31,35,.88)';ctx.fillRect(X-5,Y-14,tw+10,20);ctx.fillStyle='#ada393';ctx.fillText(lab,X,Y)}
-  if((tool==='pen'||tool==='curv')&&hoverSnap&&!drag){const a=sX(hoverSnap.x),b=sY(hoverSnap.y);ctx.strokeStyle='#6b6258';ctx.lineWidth=1.5;ctx.beginPath();
+  const tip=(lab,x,y)=>{ctx.font='12px system-ui';const tw=ctx.measureText(lab).width,X=sX(x)+14,Y=sY(y)+22;ctx.fillStyle='rgba(30,31,35,.88)';ctx.fillRect(X-5,Y-14,tw+10,20);ctx.fillStyle='#ece7dc';ctx.fillText(lab,X,Y)};
+  const idle=!drag||drag.type==='pend';
+  if(hoverLine&&idle&&hoverLine.visible&&!drawing){ctx.strokeStyle=penTool()?'rgba(95,180,255,.9)':'rgba(95,180,255,.65)';ctx.lineWidth=penTool()?3:2.5;ctx.beginPath();for(const m of symMats(hoverLine.sym))bezPath(ctx,xfNodes(m,hoverLine.nodes),hoverLine.closed);ctx.stroke();
+    if(penTool()&&!altDown)tip(L('单击：选中这条线 · Shift+单击：从这里起新线','Click: select · Shift+click: start a new line here'),mouse.x,mouse.y)}
+  if(hoverAnc&&idle&&!drawing){const n=hoverAnc.p.nodes[hoverAnc.i];if(n){const a=sX(n.x),b=sY(n.y),own=sel.has(hoverAnc.p.id),end=isEnd(hoverAnc.p,hoverAnc.i);
+    if(!own){ctx.strokeStyle='rgba(95,180,255,.9)';ctx.lineWidth=2;ctx.beginPath();bezPath(ctx,hoverAnc.p.nodes,hoverAnc.p.closed);ctx.stroke()}
+    ctx.strokeStyle='#2f8cff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(a,b,7.5,0,6.283);ctx.stroke();
+    if(penTool()&&!altDown&&(end||!own))tip(end?L('单击：接着这条线画 · 拖动：移动这个点','Click: continue this line · Drag: move point'):L('单击：从这个点接出新线 · 拖动：移动这个点','Click: start a new line here · Drag: move point'),n.x,n.y)}}
+  if(hoverAdd&&idle&&!drawing&&penTool()&&!altDown){const a=sX(hoverAdd.x),b=sY(hoverAdd.y);ctx.fillStyle='#fff';ctx.strokeStyle='#2f8cff';ctx.lineWidth=1.6;ctx.beginPath();ctx.arc(a,b,6,0,6.283);ctx.fill();ctx.stroke();ctx.beginPath();ctx.moveTo(a-3,b);ctx.lineTo(a+3,b);ctx.moveTo(a,b-3);ctx.lineTo(a,b+3);ctx.stroke()}
+  if(editTool()&&hoverSnap&&(idle||drag.type==='anchor')){const a=sX(hoverSnap.x),b=sY(hoverSnap.y);ctx.strokeStyle='#6b6258';ctx.lineWidth=1.5;ctx.beginPath();
     if(hoverSnap.kind==='anchor')ctx.rect(a-5,b-5,10,10);else ctx.arc(a,b,5,0,6.283);ctx.stroke();ctx.beginPath();ctx.moveTo(a-8,b);ctx.lineTo(a+8,b);ctx.moveTo(a,b-8);ctx.lineTo(a,b+8);ctx.stroke()}
-  if((tool==='pen'||tool==='curv')&&drawing&&!drag){const p=getPath(drawing);const mouse0=mouse;mouse=hoverSnap||mouse;if(p&&p.nodes.length){ctx.strokeStyle='rgba(95,180,255,.75)';ctx.setLineDash([4,3]);ctx.lineWidth=1;ctx.beginPath();
-    if(tool==='curv'){const tmp={nodes:clone(p.nodes).concat([{x:mouse.x,y:mouse.y,ix:mouse.x,iy:mouse.y,ox:mouse.x,oy:mouse.y,t:'auto'}]),closed:false};updateAuto(tmp);const k=tmp.nodes.length;bezPath(ctx,tmp.nodes.slice(Math.max(0,k-3)),false)}
-    else{const a=p.nodes[p.nodes.length-1];ctx.moveTo(sX(a.x),sY(a.y));ctx.bezierCurveTo(sX(a.ox),sY(a.oy),sX(mouse.x),sY(mouse.y),sX(mouse.x),sY(mouse.y))}
-    ctx.stroke();ctx.setLineDash([]);
-    const f=p.nodes[0];if(p.nodes.length>=2&&Math.hypot(mouse.x-f.x,mouse.y-f.y)*V.s<8){ctx.strokeStyle='#ada393';ctx.beginPath();ctx.arc(sX(f.x),sY(f.y),7,0,6.283);ctx.stroke()}}mouse=mouse0}
+  if(penTool()&&drawing&&idle){const p=getPath(drawing);if(p&&p.nodes.length){const ns=drawSeq(p),a=ns[ns.length-1],f=ns[0],m=hoverFree||mouse,shut=ns.length>=2&&near(m,f,10);ctx.strokeStyle='rgba(47,140,255,.85)';ctx.setLineDash([]);ctx.lineWidth=1.4;ctx.beginPath();
+    const t=tool==='curv'?'auto':'corner',e={x:m.x,y:m.y,ix:m.x,iy:m.y,ox:m.x,oy:m.y,t};
+    if(a.t==='auto'||t==='auto'){const tmp={nodes:shut?clone(ns):clone(ns).concat([e]),closed:shut,cp:p.cp};updateAuto(tmp);const k=tmp.nodes.length;if(shut)bezPath(ctx,tmp.nodes,true);else bezPath(ctx,tmp.nodes.slice(Math.max(0,k-3)),false)}
+    else if(shut)bezPath(ctx,[a,f],false);else bezPath(ctx,[a,e],false);
+    ctx.stroke();if(shut){ctx.fillStyle='rgba(47,140,255,.25)';ctx.strokeStyle='#2f8cff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(sX(f.x),sY(f.y),9,0,6.283);ctx.fill();ctx.stroke()}}}
   if(drag&&drag.type==='marquee'){const a=drag.start,b=drag.end;ctx.fillStyle='rgba(95,180,255,.08)';ctx.strokeStyle='#5fb4ff';ctx.lineWidth=1;ctx.setLineDash([4,3]);const rx=sX(Math.min(a.x,b.x)),ry=sY(Math.min(a.y,b.y)),rw=Math.abs(b.x-a.x)*V.s,rh=Math.abs(b.y-a.y)*V.s;ctx.fillRect(rx,ry,rw,rh);ctx.strokeRect(rx+.5,ry+.5,rw,rh);ctx.setLineDash([])}
   drawEdgePreview();
   drawStampSel();
@@ -1755,7 +1793,7 @@ function draw(){const w=cv.width/dpr,h=cv.height/dpr;ctx.setTransform(dpr,0,0,dp
 const getPath=id=>S.paths.find(p=>p.id===id)||tmpPaths.get(id);
 const targets=()=>S.paths.filter(p=>sel.has(p.id));
 const editable=()=>{const a=targets().filter(p=>p.visible);if(drawing){const d=getPath(drawing);if(d&&!a.includes(d))a.push(d)}return a};
-function newPath(nodes,closed,over={}){const p=Object.assign({id:uid(),name:'路径 '+(++S.counter),nodes,closed,visible:true,sym:clone(S.sym),row:null},clone(S.style),over);S.paths.push(p);return p}
+function newPath(nodes,closed,over={}){const p=Object.assign({id:uid(),name:'路径 '+(++S.counter),nodes,closed,visible:true,sym:clone(S.sym),row:null},clone(S.style),{cp:1},over);S.paths.push(p);return p}
 const flatCache=new Map();
 /* 把尖角（无手柄的 corner 节点、转角较大）转成小圆角，用于渲染几何；结构线本身不变 */
 function softenCorners(nodes,closed,rad){const n=nodes.length;if(n<3||rad<=0)return nodes;let out=null;
@@ -1767,78 +1805,111 @@ function softenCorners(nodes,closed,rad){const n=nodes.length;if(n<3||rad<=0)ret
     if(!out)out=nodes.map(d=>({...d}));const o=out[i];
     o.ix=b.x-inx/li*hl;o.iy=b.y-iny/li*hl;o.ox=b.x+outx/lo*hl;o.oy=b.y+outy/lo*hl}
   return out||nodes}
-function flat(p){const k=JSON.stringify([p.nodes,p.closed]);const f=flatCache.get(p.id);if(f&&f.k===k)return f.pts;const pts=flattenNodes(p.nodes,p.closed,.4);flatCache.set(p.id,{k,pts});return pts}
-function hitPath(pt){for(let i=S.paths.length-1;i>=0;i--){const p=S.paths[i];if(!p.visible)continue;const f0=flat(p);if(f0.length<2)continue;const tol=hitTol(p);
-  for(const m of symMats(p.sym)){const f=f0.map(q=>{const[x,y]=xf(m,q.x,q.y);return{x,y}});const n=p.closed?f.length:f.length-1;
-    for(let k=0;k<n;k++){const a=f[k],b=f[(k+1)%f.length];if(distSeg(pt.x,pt.y,a.x,a.y,b.x,b.y)<tol)return p}
-    if(p.closed&&f.length>2&&inside(f,pt.x,pt.y))return p}}return null}
-function hitAnchor(pt,paths){const tol=7/V.s;for(const p of paths)for(let i=p.nodes.length-1;i>=0;i--){const n=p.nodes[i];if(Math.hypot(pt.x-n.x,pt.y-n.y)<tol)return{p,i}}return null}
-function nearestSeg(p,pt){let best={d:Infinity};const n=p.nodes.length,segs=p.closed?n:n-1;
-  for(let i=0;i<segs;i++){const a=p.nodes[i],b=p.nodes[(i+1)%n];for(let k=1;k<60;k++){const t=k/60,x=cub(a.x,a.ox,b.ix,b.x,t),y=cub(a.y,a.oy,b.iy,b.y,t),d=Math.hypot(x-pt.x,y-pt.y);if(d<best.d)best={d,i,t}}}return best}
-function hitSeg(pt,paths){for(const p of paths){const b=nearestSeg(p,pt);if(b.d<6/V.s)return{p,i:b.i,t:b.t}}return null}
+/* 点线几何缓存：节点坐标逐个比对，没动过就直接复用（以前每次都要 JSON 序列化） */
+function flatEnt(p){const ns=p.nodes,n=ns.length,y=p.sym||{type:'none'},f=flatCache.get(p.id),c=f&&f.a;let ok=!!c&&f.n===n&&f.cl===!!p.closed;
+  if(ok)for(let i=0,k=0;i<n;i++){const q=ns[i];if(c[k++]!==q.x||c[k++]!==q.y||c[k++]!==q.ix||c[k++]!==q.iy||c[k++]!==q.ox||c[k++]!==q.oy){ok=false;break}}
+  const sk=y.type+'|'+y.n+'|'+y.cx+'|'+y.cy;
+  if(ok){if(f.sk!==sk){f.sk=sk;f.copies=null}return f}
+  const a=new Float64Array(n*6);for(let i=0,k=0;i<n;i++){const q=ns[i];a[k++]=q.x;a[k++]=q.y;a[k++]=q.ix;a[k++]=q.iy;a[k++]=q.ox;a[k++]=q.oy}
+  const e={a,n,cl:!!p.closed,sk,pts:flattenNodes(ns,p.closed,.4),copies:null};flatCache.set(p.id,e);return e}
+const flat=p=>flatEnt(p).pts;
+function shapes(p){const e=flatEnt(p);if(!e.copies)e.copies=symMats(p.sym).map((m,i)=>{const pts=i?e.pts.map(q=>{const[x,y]=xf(m,q.x,q.y);return{x,y}}):e.pts;return{pts,bb:bboxOf(pts)}});return e.copies}
+/* ---- 命中测试：所有容差都按屏幕像素算，触屏自动放大 ---- */
+const free=p=>p.visible&&!p.lock;
+const near=(a,b,px)=>Math.hypot(a.x-b.x,a.y-b.y)*V.s<px*ptrK;
+const isEnd=(p,i)=>!p.closed&&p.nodes.length>1&&(i===0||i===p.nodes.length-1);
+function strokeDist(p,pt,max){let bd=max;for(const{pts,bb}of shapes(p)){if(pt.x<bb.x1-bd||pt.x>bb.x2+bd||pt.y<bb.y1-bd||pt.y>bb.y2+bd)continue;const n=p.closed?pts.length:pts.length-1;
+    for(let k=0;k<n;k++){const a=pts[k],b=pts[(k+1)%pts.length],d=distSeg(pt.x,pt.y,a.x,a.y,b.x,b.y);if(d<bd)bd=d}}return bd}
+/* 点在看得见的针脚、花边上也算点中这条线（扇形、流苏这类宽花边离中线很远） */
+function bodyHit(p,pt){if(opt.view==='struct'||!p.row||p.row.lt==='none')return false;const g=geoCache.get(p.id);if(!g||!g.bbox)return false;const t=3*ptrK/V.s,b=g.bbox;if(pt.x<b.x1-t||pt.x>b.x2+t||pt.y<b.y1-t||pt.y>b.y2+t)return false;
+  for(const q of g.prims){const r=q.r+t;if((q.x0<q.x1?q.x0:q.x1)-r>pt.x||(q.x0>q.x1?q.x0:q.x1)+r<pt.x||(q.y0<q.y1?q.y0:q.y1)-r>pt.y||(q.y0>q.y1?q.y0:q.y1)+r<pt.y)continue;if(distSeg(pt.x,pt.y,q.x0,q.y0,q.x1,q.y1)<r)return true}return false}
+/* 光标下的所有线，最该选中的排最前：先比离线的距离（2px 一档），同档比叠放，最后才轮到「点在闭合图形里面」（小的优先） */
+function hitAll(pt,o={}){const tol=9*ptrK/V.s,out=[];
+  S.paths.forEach((p,z)=>{if(!p.visible||p.nodes.length<2||(!o.locked&&p.lock))return;
+    let d=strokeDist(p,pt,tol);const on=d<tol;if(o.line&&!on)return;if(d*V.s>4&&!o.line&&bodyHit(p,pt))d=Math.min(d,4/V.s);
+    if(on||d<tol){out.push({p,z,k:0,d:Math.floor(d*V.s/(2*ptrK)),px:d*V.s});return}
+    if(!o.line&&p.closed)for(const{pts,bb}of shapes(p))if(pt.x>=bb.x1&&pt.x<=bb.x2&&pt.y>=bb.y1&&pt.y<=bb.y2&&inside(pts,pt.x,pt.y)){out.push({p,z,k:1,d:Math.abs(polyArea(pts)),px:99});break}});
+  return out.sort((a,b)=>a.k-b.k||a.d-b.d||b.z-a.z)}
+const hitPath=pt=>{const h=hitAll(pt)[0];return h?h.p:null};
+const hitLine=pt=>{const h=hitAll(pt,{line:true})[0];return h&&h.px<8*ptrK?h.p:null};
+/* 最近的点（不是第一个碰到的点）；先找 paths 里排前面的那一组 */
+function hitAnchor(pt,paths,px=9){let best=null,bd=px*ptrK/V.s;for(const p of paths)for(let i=p.nodes.length-1;i>=0;i--){const n=p.nodes[i],d=Math.hypot(pt.x-n.x,pt.y-n.y);if(d<bd-1e-9){bd=d;best={p,i}}}return best}
+const hitAnchorPref=pt=>hitAnchor(pt,targets().filter(free),10)||hitAnchor(pt,S.paths.filter(q=>free(q)&&!sel.has(q.id)),8);
+/* 线段上离 pt 最近的位置：逐小段投影再细化，放多大、线多长都准 */
+function nearestSeg(p,pt){let best={d:Infinity,i:0,t:0};const n=p.nodes.length,segs=n<2?0:p.closed?n:n-1;
+  for(let i=0;i<segs;i++){const a=p.nodes[i],b=p.nodes[(i+1)%n],x1=Math.min(a.x,a.ox,b.ix,b.x),x2=Math.max(a.x,a.ox,b.ix,b.x),y1=Math.min(a.y,a.oy,b.iy,b.y),y2=Math.max(a.y,a.oy,b.iy,b.y);
+    if(Math.hypot(Math.max(x1-pt.x,0,pt.x-x2),Math.max(y1-pt.y,0,pt.y-y2))>=best.d)continue;
+    const P=t=>({x:cub(a.x,a.ox,b.ix,b.x,t),y:cub(a.y,a.oy,b.iy,b.y,t)}),N=32;let l=P(0),sd=Infinity,st=0;
+    for(let k=1;k<=N;k++){const q=P(k/N),dx=q.x-l.x,dy=q.y-l.y,ll=dx*dx+dy*dy||1e-12,u=Math.max(0,Math.min(1,((pt.x-l.x)*dx+(pt.y-l.y)*dy)/ll)),d=Math.hypot(l.x+dx*u-pt.x,l.y+dy*u-pt.y);if(d<sd){sd=d;st=(k-1+u)/N}l=q}
+    if(sd>best.d+(x2-x1+y2-y1)*.02)continue;
+    let lo=Math.max(0,st-1/N),hi=Math.min(1,st+1/N);const D=t=>{const q=P(t);return Math.hypot(q.x-pt.x,q.y-pt.y)};for(let k=0;k<22;k++){const m1=lo+(hi-lo)/3,m2=hi-(hi-lo)/3;if(D(m1)<D(m2))hi=m2;else lo=m1}
+    const t=(lo+hi)/2,d=D(t);if(d<best.d)best={d,i,t,...P(t)}}
+  return best}
+function hitSeg(pt,paths){let best=null,bd=8*ptrK/V.s;for(const p of paths){const b=nearestSeg(p,pt);if(b.d<bd){bd=b.d;best={p,i:b.i,t:b.t,x:b.x,y:b.y}}}return best}
 function splitAt(p,i,t){const n=p.nodes.length,a=p.nodes[i],b=p.nodes[(i+1)%n],L=(u,v)=>({x:u.x+(v.x-u.x)*t,y:u.y+(v.y-u.y)*t});
   const A=L({x:a.x,y:a.y},{x:a.ox,y:a.oy}),B=L({x:a.ox,y:a.oy},{x:b.ix,y:b.iy}),C=L({x:b.ix,y:b.iy},{x:b.x,y:b.y}),D=L(A,B),E=L(B,C),F=L(D,E);
   const straight=Math.hypot(a.ox-a.x,a.oy-a.y)<1e-6&&Math.hypot(b.ix-b.x,b.iy-b.y)<1e-6&&a.t!=='auto'&&b.t!=='auto';
-  /* 弯度钢笔：加一个曲线点（自动平滑）；钢笔和直接选择：形状不变，新点是带手柄的平滑点（直线段上就是直线点） */
-  if(tool==='curv'){p.nodes.splice(i+1,0,{x:F.x,y:F.y,ix:F.x,iy:F.y,ox:F.x,oy:F.y,t:'auto'});return i+1}
+  /* 加点不改形状：直线段上加直线点，曲线上加曲线点，相邻的点先按现在的弧度定住（拖着加时再恢复自动顺滑，见 addpt） */
+  if(!straight){if(!p.cp){for(const k of p.nodes)if(k.t==='auto')k.t='smooth'}else for(const k of[a,b])if(k.t==='auto')k.t='smooth'}
   if(a.t!=='auto'){a.ox=A.x;a.oy=A.y}if(b.t!=='auto'){b.ix=C.x;b.iy=C.y}
   p.nodes.splice(i+1,0,straight?{x:F.x,y:F.y,ix:F.x,iy:F.y,ox:F.x,oy:F.y,t:'corner'}:{x:F.x,y:F.y,ix:D.x,iy:D.y,ox:E.x,oy:E.y,t:'smooth'});return i+1}
 /* 吸附：先找其他线条的锚点，再找线条上最近的点 */
-const hitTol=p=>Math.max(7/V.s,p.row&&p.row.lt!=='none'&&opt.view!=='struct'?Math.min(2.5,stitchW()*.6*(+p.thick||1)):0);
-function hitLine(pt){for(let i=S.paths.length-1;i>=0;i--){const p=S.paths[i];if(!p.visible||p.nodes.length<2)continue;if(nearestSeg(p,pt).d<hitTol(p))return p}return null}
-function snapTarget(pt,excludeId){const tol=8/V.s;let best=null,bd=tol;
-  for(const p of S.paths){if(!p.visible||p.id===excludeId)continue;for(const n of p.nodes){const d=Math.hypot(pt.x-n.x,pt.y-n.y);if(d<bd){bd=d;best={x:n.x,y:n.y,kind:'anchor'}}}}
-  if(best)return best;
-  {const se=nearestStampEdge(pt,tol);if(se)return{x:se.x,y:se.y,kind:'stamp',st:{id:se.st.id,fx:se.fx,fy:se.fy}};}
-  bd=tol;
-  for(const p of S.paths){if(!p.visible||p.id===excludeId||p.nodes.length<2)continue;const b=nearestSeg(p,pt);if(b.d<bd){const a=p.nodes[b.i],c=p.nodes[(b.i+1)%p.nodes.length];
-    let lo=Math.max(0,b.t-1/60),hi=Math.min(1,b.t+1/60),P=t=>({x:cub(a.x,a.ox,c.ix,c.x,t),y:cub(a.y,a.oy,c.iy,c.y,t)});
-    for(let k=0;k<20;k++){const m1=lo+(hi-lo)/3,m2=hi-(hi-lo)/3,q1=P(m1),q2=P(m2);if(Math.hypot(q1.x-pt.x,q1.y-pt.y)<Math.hypot(q2.x-pt.x,q2.y-pt.y))hi=m2;else lo=m1}
-    const q=P((lo+hi)/2);bd=b.d;best={x:q.x,y:q.y,kind:'line'}}}
+/* 锁定的线不能选、不能改，但仍然可以吸附，方便在它上面叠线 */
+function snapTarget(pt,skip,anchorsOnly){if(!opt.snap)return null;const no=skip instanceof Set?skip:new Set([skip]),tol=9*ptrK/V.s;let best=null,bd=tol;
+  for(const p of S.paths){if(!p.visible||no.has(p.id))continue;for(const n of p.nodes){const d=Math.hypot(pt.x-n.x,pt.y-n.y);if(d<bd){bd=d;best={x:n.x,y:n.y,kind:'anchor'}}}}
+  if(best||anchorsOnly)return best;
+  const se=nearestStampEdge(pt,tol);if(se)return{x:se.x,y:se.y,kind:'stamp',st:{id:se.st.id,fx:se.fx,fy:se.fy}};
+  bd=7*ptrK/V.s;for(const p of S.paths){if(!p.visible||no.has(p.id)||p.nodes.length<2)continue;const b=nearestSeg(p,pt);if(b.d<bd){bd=b.d;best={x:b.x,y:b.y,kind:'line'}}}
   return best}
+/* Shift：锁定到 45° 方向 */
+function snap45(o,pt){const dx=pt.x-o.x,dy=pt.y-o.y,l=Math.hypot(dx,dy),a=Math.round(Math.atan2(dy,dx)/(Math.PI/4))*(Math.PI/4),c=l*Math.cos(a-Math.atan2(dy,dx));return{x:o.x+Math.cos(a)*c,y:o.y+Math.sin(a)*c}}
+/* 正在画的线按落笔方向排好的点（从线头接着画时是反过来的） */
+function drawSeq(p){if(!drawRev)return p.nodes;const q={nodes:clone(p.nodes)};reversePath(q);return q.nodes}
+/* 真正落下新点时才把线反过来，花边仍留在原来那一侧 */
+function applyRev(p){if(!drawRev)return;drawRev=false;reversePath(p);if(p.row){if(p.row.kind!=='row')p.row.flip=!p.row.flip;if(p.row.st&&p.row.st.length)p.row.st.reverse()}
+  if(p.prof==='thinEnd')p.prof='thinStart';else if(p.prof==='thinStart')p.prof='thinEnd'}
 function deleteNode(p,i){p.nodes.splice(i,1);if(p.nodes.length<2){S.paths=S.paths.filter(q=>q!==p);sel.delete(p.id);if(drawing===p.id)drawing=null}else if(p.closed&&p.nodes.length<3)p.closed=false;selNode=null}
-function toggleNode(p,i){const n=p.nodes[i];
-  if(n.t!=='corner'){n.t='corner';n.ix=n.ox=n.x;n.iy=n.oy=n.y;return}
-  n.t='auto';updateAuto(p);if(tool!=='curv'){n.t='smooth';/* 端点或手柄太短时给一个默认长度 */
-    if(Math.hypot(n.ox-n.x,n.oy-n.y)<1e-6&&Math.hypot(n.ix-n.x,n.iy-n.y)<1e-6){const q=p.nodes[(i+1)%p.nodes.length],o=p.nodes[(i-1+p.nodes.length)%p.nodes.length],dx=q.x-o.x,dy=q.y-o.y,l=Math.hypot(dx,dy)||1,h=Math.hypot(q.x-n.x,q.y-n.y)/3;
-      n.ox=n.x+dx/l*h;n.oy=n.y+dy/l*h;n.ix=n.x-dx/l*h;n.iy=n.y-dy/l*h}}}
+function toggleNode(p,i){p.nodes[i].t==='corner'?setNodeCurve(p,i):setNodeCorner(p,i)}
 const nodeKey=(pid,idx)=>pid+'|'+idx;
-function setNodeCurve(p,i){const n=p.nodes[i];n.t='auto';updateAuto(p);n.t='smooth';
-  if(Math.hypot(n.ox-n.x,n.oy-n.y)<1e-6&&Math.hypot(n.ix-n.x,n.iy-n.y)<1e-6){const L=p.nodes.length,q=p.nodes[(i+1)%L],o=p.nodes[(i-1+L)%L],dx=q.x-o.x,dy=q.y-o.y,l=Math.hypot(dx,dy)||1,h=Math.hypot(q.x-n.x,q.y-n.y)/3;n.ox=n.x+dx/l*h;n.oy=n.y+dy/l*h;n.ix=n.x-dx/l*h;n.iy=n.y-dy/l*h}}
+/* 曲线点只有一种：自动顺滑；按住 Alt 拖过控件以后就保持你调的形状，再设一次「曲线点」回到自动顺滑 */
+function setNodeCurve(p,i){p.nodes[i].t='auto';updateAuto(p)}
 function setNodeCorner(p,i){const n=p.nodes[i];n.t='corner';n.ix=n.ox=n.x;n.iy=n.oy=n.y}
 function selNodesByPath(){const m=new Map();for(const k of selNodes){const j=k.lastIndexOf('|'),pid=k.slice(0,j),idx=+k.slice(j+1);if(!m.has(pid))m.set(pid,[]);m.get(pid).push(idx)}return m}
 function applyNodeType(kind){if(!selNodes.size)return;hist();for(const[pid,idxs]of selNodesByPath()){const p=getPath(pid);if(!p)continue;for(const i of idxs){if(i>=p.nodes.length)continue;kind==='curve'?setNodeCurve(p,i):setNodeCorner(p,i)}}invalidate();syncPanel()}
-function deleteSelNodes(){if(!selNodes.size)return;hist();for(const[pid,idxs]of selNodesByPath()){const p=getPath(pid);if(!p)continue;idxs.sort((a,b)=>b-a);for(const i of idxs){if(p.nodes.length>2){p.nodes.splice(i,1);if(p.closed&&p.nodes.length<3)p.closed=false}}}selNodes.clear();selNode=null;invalidate();syncPanel()}
+function deleteSelNodes(){if(!selNodes.size)return;hist();for(const[pid,idxs]of selNodesByPath()){const p=getPath(pid);if(!p)continue;
+    if(p.nodes.length-idxs.length<2){S.paths=S.paths.filter(q=>q!==p);sel.delete(pid);if(drawing===pid)drawing=null;continue}
+    idxs.sort((a,b)=>b-a);for(const i of idxs)p.nodes.splice(i,1);if(p.closed&&p.nodes.length<3)p.closed=false}selNodes.clear();selNode=null;invalidate();syncPanel()}
 function reversePath(p){p.nodes.reverse();p.nodes.forEach(n=>{[n.ix,n.ox]=[n.ox,n.ix];[n.iy,n.oy]=[n.oy,n.iy]})}
 function ellipseNodes(cx,cy,rx,ry){const N=(x,y)=>({x,y,ix:x,iy:y,ox:x,oy:y,t:'auto'});return[N(cx,cy-ry),N(cx+rx,cy),N(cx,cy+ry),N(cx-rx,cy)]}
 const moveNode=(n,dx,dy)=>{n.x+=dx;n.y+=dy;n.ix+=dx;n.iy+=dy;n.ox+=dx;n.oy+=dy};
-/* 可以拖的手柄：选中的点（和它两边的点）上，不是自动曲线点、手柄长度不为零的 */
-function visHandles(){if(!(tool==='pen'||tool==='direct')||!selNode)return[];const p=getPath(selNode.pid);if(!p||!p.visible)return[];const n=p.nodes.length,out=[];
-  for(const d of[-1,0,1]){let i=selNode.idx+d;if(p.closed)i=(i+n)%n;if(i<0||i>=n)continue;const k=p.nodes[i];if(k.t==='auto')continue;
-    for(const side of['i','o']){if(d===-1&&side==='i'||d===1&&side==='o')continue;const hx=side==='i'?k.ix:k.ox,hy=side==='i'?k.iy:k.oy;if(Math.hypot(hx-k.x,hy-k.y)>1e-6)out.push({p,i,side})}}
+/* 曲线控件：钢笔、弯度钢笔、直接选择下按住 Alt 显示；点多的线只显示选中点和光标附近的 */
+function visHandles(){const dh=drag&&drag.type==='handle';if(!dh&&!(altDown&&editTool()&&(!drag||drag.type==='newpt'||drag.type==='pull')))return[];const out=[];
+  const add=(p,i)=>{const k=p.nodes[i],n=p.nodes.length;for(const side of['i','o']){if(!p.closed&&(side==='i'?i===0:i===n-1))continue;const hx=side==='i'?k.ix:k.ox,hy=side==='i'?k.iy:k.oy;if(Math.hypot(hx-k.x,hy-k.y)*V.s>1)out.push({p,i,side})}};
+  if(dh){const p=getPath(drag.pid);if(p)add(p,drag.idx);return out}
+  for(const p of editable()){const n=p.nodes.length;for(let i=0;i<n;i++){if(n>40){const s=selNode&&selNode.pid===p.id?Math.abs(selNode.idx-i):99,c=p.nodes[i];if(Math.min(s,n-s)>1&&Math.hypot(c.x-mouse.x,c.y-mouse.y)*V.s>90)continue}add(p,i)}}
   return out}
-function hitHandle(pt){const tol=6/V.s;for(const h of visHandles()){const k=h.p.nodes[h.i],hx=h.side==='i'?k.ix:k.ox,hy=h.side==='i'?k.iy:k.oy;if(Math.hypot(pt.x-hx,pt.y-hy)<tol)return h}return null}
-/* 拖手柄：平滑点的另一侧手柄跟着转（保持自己的长度）；按住 Alt 拖就断开，变成直线点（两个手柄各自独立） */
-function setHandle(k,side,x,y,alt){if(alt&&k.t==='smooth')k.t='corner';if(k.t==='auto')k.t='smooth';
+function hitHandle(pt){let best=null,bd=9*ptrK/V.s;for(const h of visHandles()){const k=h.p.nodes[h.i],hx=h.side==='i'?k.ix:k.ox,hy=h.side==='i'?k.iy:k.oy,d=Math.hypot(pt.x-hx,pt.y-hy);if(d<bd){bd=d;best=h}}return best}
+/* 拖控件：另一侧跟着转，保持一条直线（各自长度不变）；同时按 Ctrl/⌘ 就只动这一侧，做出尖角 */
+function setHandle(k,side,x,y,brk){if(brk)k.t='corner';else if(k.t==='auto')k.t='smooth';
   if(side==='i'){k.ix=x;k.iy=y}else{k.ox=x;k.oy=y}
   if(k.t==='smooth'){const ox=side==='i'?k.ox:k.ix,oy=side==='i'?k.oy:k.iy,L=Math.hypot(ox-k.x,oy-k.y)||Math.hypot(x-k.x,y-k.y),dx=k.x-x,dy=k.y-y,l=Math.hypot(dx,dy)||1;
     const nx=k.x+dx/l*L,ny=k.y+dy/l*L;if(side==='i'){k.ox=nx;k.oy=ny}else{k.ix=nx;k.iy=ny}}}
-function finishDrawing(silent,deselect){if(!drawing)return;const p=getPath(drawing);if(p&&p.nodes.length<2){S.paths=S.paths.filter(q=>q!==p);sel.delete(p.id)}drawing=null;selNodes.clear();if(deselect){sel.clear();selNode=null}if(!silent){invalidate();syncPanel()}}
-function setTool(t){finishDrawing();tool=t;selNodes.clear();hoverSt=null;hoverAnc=null;if(t!=='stitch')selSt=null;if(t!=='fill')pickFill(null);$$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));updateCursor();updateHint();schedule()}
+function finishDrawing(silent,deselect){if(!drawing)return;const p=getPath(drawing);if(p&&p.nodes.length<2){S.paths=S.paths.filter(q=>q!==p);sel.delete(p.id)}drawing=null;drawRev=false;drawBase=0;hoverSnap=hoverFree=null;selNodes.clear();if(deselect){sel.clear();selNode=null}if(!silent){invalidate();syncPanel()}}
+function setTool(t){finishDrawing();tool=t;selNodes.clear();hoverSt=null;hoverAnc=hoverLine=hoverAdd=hoverSnap=null;if(t!=='stitch')selSt=null;if(t!=='fill')pickFill(null);$$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));updateCursor();updateHint();schedule()}
 function updateCursor(){cv.style.cursor=spaceDown||tool==='hand'||refMoving?'grab':pickCenter||tool==='fill'||tool==='pen'||tool==='curv'||tool==='ellipse'?'crosshair':'default'}
 const EDIT='';
 const HINTS={
-  select:'选择 Selection · 点选图形（空白拖框多选，Shift 加减选）· 拖动移动，拖框上的点缩放、上方圆点旋转 · Alt 拖 = 复制 · 右键 = 菜单（导出资产 / 存素材库 / 复制 / 删除）',
-  direct:'直接选择 Direct · 单独选组合里的线或某个点 · 拖点移动 · 双击点切直线/曲线 · 空白拖框多选 · 右键 = 菜单（切点 / 删点）',
-  pen:'钢笔 Pen · 画：空白单击落直线点、按住拖曲线点，回起点闭合 · 接线：Alt+点线上任意位置（起/续线）；画线时 Alt+点另一根线=接上并结束 · 线上加点：先点线选中再点线上（拖出曲线点） · 改：单击点=选中拖动，双击=切直/曲线，Shift=多选 · 右键=断开/重连/删点',
-  curv:'弯度钢笔 Curvature · 依次单击落点，曲线自动穿过每个点，回到起点闭合，Enter/Esc 结束 · 右键 = 菜单',
+  select:'选择 Selection · 点线或花边选中，点闭合图形里面也行 · 拖动移动，空白拖框多选，Shift 加减选 · Ctrl/⌘+单击 = 往下选被压住的 · Alt 拖 = 复制 · 右键 = 锁定 / 叠放 / 复制…',
+  direct:'直接选择 Direct · 拖点移动，拖框选多个点一起拖 · 双击点切直线 / 曲线 · 按住 Alt 显示曲线控件 · 右键 = 锁定 / 切点 / 删点',
+  pen:'钢笔 Pen · 单击 = 直线点，按住拖 = 曲线点，回起点闭合，双击或 Enter 收笔 · 单击线头接着画 · 点选中的线 = 加点 · 按住 Alt 显示曲线控件 · Ctrl/⌘+单击 = 临时选别的线 · Shift = 45° / 在别的线上起笔',
+  curv:'弯度钢笔 Curvature · 依次单击，曲线自动穿过每个点，回到起点闭合，双击或 Enter 收笔 · 单击线头接着画 · 按住 Alt 显示曲线控件 · Ctrl/⌘+单击 = 临时选别的线',
   ellipse:'椭圆 Ellipse · 拖拽画椭圆，Shift 正圆，Alt 从中心',
   fill:'填充 Fill · 点结构线围出的空白区域填充（用右边选的填法）· 点已填区域选中它，Alt 点删除 · 拖区域里的橙点移动填充',
   stitch:'针 Stitch · 点一针选中，再点右边针法缩略图换针 · Shift 点同行另一针选一段 · Delete 删针',
   hand:'抓手 Hand · 拖动画布（也可按住空格）'};
 function updateHint(){$('#hint').textContent=glErr?('渲染出错：'+glErr):refMoving?'拖动底图：在画布上拖动来移动描图底图，再点一次「拖动底图」结束':pickCenter?'点击画布设定对称中心（Esc 取消）':HINTS[tool];const tn=HINTS[tool].split('·')[0].trim();$('#stTool').textContent=(typeof i18nText==='function'&&opt.lang==='en')?i18nText(tn):tn}
 
-cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const pt=toMM(e);mouse=pt;
+cv.addEventListener('pointerdown',e=>{try{cv.setPointerCapture(e.pointerId)}catch(_){}ptrK=e.pointerType==='touch'?1.9:1;const pt=toMM(e);mouse=pt;
   if(edgePick&&e.button===0){const info=outlineArc();if(!info){edgePick=null;edgePreview=null;toast(L('先进入版片并有轮廓','Enter a piece with an outline'));return}const pr=projOutline(info,pt);
     if(!edgePick.start){edgePick.start=pr;toast(edgePick.len>0?L('移动决定方向，点一下确认','Move to aim, click to confirm'):L('点第二点定终点','Click the end point'));schedule();return}
     const s0=edgePick.start.s;let d=(((pr.s-s0)%info.per)+info.per)%info.per,dir=d<=info.per/2?1:-1,Ln=edgePick.len>0?edgePick.len:(dir>0?d:info.per-d);
@@ -1846,90 +1917,121 @@ cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const pt
   if(refMoving&&refImg&&e.button===0){hist();drag={type:'ref',start:pt,ox:S.ref.x,oy:S.ref.y};return}
   if(pickCenter&&e.button===0){hist();setSym({cx:+pt.x.toFixed(2),cy:+pt.y.toFixed(2)});pickCenter=false;updateCursor();updateHint();return}
   if(e.button===1||spaceDown||tool==='hand'){drag={type:'pan',sx:e.clientX,sy:e.clientY,ox:V.ox,oy:V.oy};interacting=true;cv.style.cursor='grabbing';return}
-  if(e.button!==0)return;const snap=snapStr();
+  if(e.button!==0)return;altDown=e.altKey;hoverLine=hoverAnc=hoverAdd=null;
   if(tool==='stitch'){stitchDown(pt,e);return}
   if(tool==='fill'){fillDown(pt,e);return}
-  if((tool==='pen'||tool==='direct')&&!e.shiftKey&&!e.altKey){const hh=hitHandle(pt);if(hh){drag={type:'handle',pid:hh.p.id,idx:hh.i,side:hh.side,snap};interacting=true;return}}
-  if(tool==='pen'||tool==='curv'){const curv=tool==='curv';let p=drawing&&getPath(drawing);
-    /* 回到起点=闭合 */
-    if(p&&p.nodes.length>=2){const f=p.nodes[0];if(Math.hypot(pt.x-f.x,pt.y-f.y)*V.s<8){hist();p.closed=true;finishDrawing();return}}
-    /* Shift=多选点；Shift 点空白不做事 */
-    if(e.shiftKey&&!drawing){const hm=hitAnchor(pt,S.paths.filter(q=>q.visible));if(hm){const k=nodeKey(hm.p.id,hm.i);if(selNodes.has(k))selNodes.delete(k);else{selNodes.add(k);sel.add(hm.p.id)}selNode={pid:hm.p.id,idx:hm.i};syncPanel();schedule()}return}
-    /* Alt = 接线：目标可以是某个点，也可以是线身上任意位置（在那里自动加一个点）。
-       不在画时：从该处起/续一条线；正在画时：把当前线的末端接到该处并结束。 */
-    if(e.altKey){const hb=hitAnchor(pt,S.paths.filter(q=>q.visible));let tx,ty,tEndP=null,tEndI=-1,stBind=null;
-      if(hb){tx=hb.p.nodes[hb.i].x;ty=hb.p.nodes[hb.i].y;tEndP=hb.p;tEndI=hb.i;}
-      else{const se=nearestStampEdge(pt,10/V.s);if(se){tx=se.x;ty=se.y;stBind={id:se.st.id,fx:se.fx,fy:se.fy};}
-        else{const hs=hitSeg(pt,S.paths.filter(q=>q.visible));if(hs){const nd=hs.p.nodes,a=nd[hs.i],b=nd[(hs.i+1)%nd.length];tx=cub(a.x,a.ox,b.ix,b.x,hs.t);ty=cub(a.y,a.oy,b.iy,b.y,hs.t);}}}
-      if(tx!=null){hoverAnc=null;
-        if(drawing){const p2=getPath(drawing);if(p2&&(tEndP!==p2)){hist();p2.nodes.push({x:tx,y:ty,ix:tx,iy:ty,ox:tx,oy:ty,t:'corner',j:1,st:stBind||undefined})}finishDrawing();invalidate();syncPanel();return}
-        hist();const end=tEndP&&!tEndP.closed&&tEndP.nodes.length>1&&(tEndI===0||tEndI===tEndP.nodes.length-1);
-        if(end){if(tEndI===0)reversePath(tEndP);drawing=tEndP.id;sel=new Set([tEndP.id]);selNode={pid:tEndP.id,idx:tEndP.nodes.length-1}}
-        else{const np=newPath([{x:tx,y:ty,ix:tx,iy:ty,ox:tx,oy:ty,t:curv?'auto':'corner',j:1,st:stBind||undefined}],false);drawing=np.id;sel=new Set([np.id]);selNode={pid:np.id,idx:0}}
-        invalidate();syncPanel();return}
-      if(!drawing)return}
-    /* 单击点=选中并拖动（续画请按 Alt） */
-    const ha=hitAnchor(pt,drawing?editable():[...editable(),...S.paths.filter(q=>q.visible&&!sel.has(q.id))]);
-    if(ha){sel=new Set([ha.p.id]);selNode={pid:ha.p.id,idx:ha.i};selNodes=new Set([selNode.pid+'|'+selNode.idx]);
-      drag={type:'anchor',pid:ha.p.id,idx:ha.i,last:pt,snap,link:coincidentNodes(ha.p.id,ha.i)};interacting=true;syncPanel();schedule();return}
-    /* 不在画时点线身：先选中该线；已选中再点 = 在线上加点（单击直线点、按住拖出曲线点） */
-    if(!drawing&&!e.shiftKey){const hl=hitLine(pt);if(hl&&!sel.has(hl.id)){sel=new Set([hl.id]);selNode=null;selNodes.clear();hoverLine=null;syncPanel();schedule();return}}
-    if(!drawing&&!e.shiftKey){const hs=hitSeg(pt,targets().filter(q=>q.visible));if(hs){hist();const idx=splitAt(hs.p,hs.i,hs.t);sel=new Set([hs.p.id]);selNode={pid:hs.p.id,idx};selNodes=new Set([nodeKey(hs.p.id,idx)]);drag={type:'addpt',pid:hs.p.id,idx,last:pt};interacting=true;invalidate();syncPanel();return}}
-    /* 新点：空白处落点。只在画或 Shift 时吸附 */
-    const sn=(drawing||e.shiftKey)?snapTarget(pt,drawing):null,q=sn||pt;
-    hist();if(!p){p=newPath([],false);drawing=p.id;sel=new Set([p.id])}
-    const _nn={x:q.x,y:q.y,ix:q.x,iy:q.y,ox:q.x,oy:q.y,t:curv?'auto':'corner'};if(sn&&sn.st){_nn.st=sn.st;_nn.j=1}p.nodes.push(_nn);selNode={pid:p.id,idx:p.nodes.length-1};
-    drag=curv?{type:'anchor',pid:p.id,idx:p.nodes.length-1,last:q}:{type:'newpt',pid:p.id,idx:p.nodes.length-1};
-    interacting=true;invalidate();syncPanel();return}
   if(tool==='ellipse'){hist();const p=newPath(ellipseNodes(pt.x,pt.y,.01,.01),true);sel=new Set([p.id]);drag={type:'ellipse',pid:p.id,start:pt};interacting=true;syncPanel();return}
-  if(tool==='direct'){const tol=7/V.s;
-    const ha=hitAnchor(pt,[...targets(),...S.paths.filter(p=>p.visible&&!sel.has(p.id))]);
-    if(ha){sel=new Set([ha.p.id]);if(e.altKey){hist();deleteNode(ha.p,ha.i);invalidate();syncPanel();return}
-      selNode={pid:ha.p.id,idx:ha.i};drag={type:'anchor',pid:ha.p.id,idx:ha.i,last:pt,snap,link:coincidentNodes(ha.p.id,ha.i)};interacting=true;syncPanel();schedule();return}
-    const p=hitPath(pt);if(p){sel=new Set([p.id]);selNode=null;startMove(pt,snap,false)}else{if(!e.shiftKey)sel.clear();selNode=null;drag={type:'marquee',start:pt,end:pt,base:new Set(sel),grp:false}}syncPanel();schedule();return}
-  if(tool==='select'){const hx=hitXf(e);
-    if(!hx){const sst=selStamp&&getStamp(selStamp);
-      if(sst){const sh=stampH(sst),scx=sst.x+sst.w/2,scy=sst.y+sh/2,sa=(sst.rot||0)*Math.PI/180,sc=Math.cos(sa),ss=Math.sin(sa),loc=(lx,ly)=>({x:scx+lx*sc-ly*ss,y:scy+lx*ss+ly*sc}),rh=loc(0,-sh/2-14/V.s),scl=loc(sst.w/2,sh/2);
-        if(Math.hypot(pt.x-rh.x,pt.y-rh.y)<10/V.s){hist();drag={type:'stamprot',id:selStamp,cx:scx,cy:scy,a0:Math.atan2(pt.y-scy,pt.x-scx),r0:sst.rot||0};interacting=true;return}
-        if(Math.hypot(pt.x-scl.x,pt.y-scl.y)<11/V.s){hist();drag={type:'stampscale',id:selStamp};interacting=true;return}}
-      const hsm=hitStamp(pt);if(hsm){hist();selStamp=hsm.id;sel.clear();selNode=null;drag={type:'stamp',id:hsm.id,ox:hsm.x,oy:hsm.y,sx:pt.x,sy:pt.y};interacting=true;syncPanel();schedule();return}
-      selStamp=null;}
-    if(hx){const b=hx.H.b,c=hx.kind==='rot'?selBBoxCenter():{x:(b.x1+b.x2)/2,y:(b.y1+b.y2)/2};
-      drag={type:'xf',kind:hx.kind,snap,b,c,h:hx.h,a0:Math.atan2(pt.y-c.y,pt.x-c.x),orig:targets().map(q=>({id:q.id,nodes:clone(q.nodes),cx:q.sym.cx,cy:q.sym.cy})),fills:fillSnap(fillsFollowing(sel))};interacting=true;return}
-    const p=hitPath(pt);
-    if(p){const ids=groupIds(p);if(e.shiftKey){const on=sel.has(p.id);ids.forEach(i=>on?sel.delete(i):sel.add(i))}else if(!sel.has(p.id))sel=new Set(ids);
-      if(e.altKey&&sel.size){hist();duplicate(0,true)}startMove(pt,snap,e.altKey)}
-    else{if(!e.shiftKey)sel.clear();drag={type:'marquee',start:pt,end:pt,base:new Set(sel),grp:true}}selNode=null;syncPanel();schedule()}});
-function coincidentNodes(pid,idx){const b=getPath(pid);if(!b)return[];const n=b.nodes[idx];if(n.dc)return[];const eps=.12,out=[];for(const q of S.paths){if(!q.visible)continue;for(let i=0;i<q.nodes.length;i++){if(q.id===pid&&i===idx)continue;const m=q.nodes[i];if(m.dc)continue;if(Math.abs(m.x-n.x)<eps&&Math.abs(m.y-n.y)<eps)out.push({pid:q.id,idx:i})}}return out}
-function weldSnap(ids){const moving=new Set(ids),mp=[];for(const id of ids){const p=getPath(id);if(p)for(const n of p.nodes)if(!n.dc)mp.push(n)}const res=[],eps=.12;for(const q of S.paths){if(moving.has(q.id)||!q.visible)continue;for(let i=0;i<q.nodes.length;i++){const m=q.nodes[i];if(m.dc)continue;let hit=false;for(const a of mp){if(Math.abs(m.x-a.x)<eps&&Math.abs(m.y-a.y)<eps){hit=true;break}}if(hit)res.push({pid:q.id,idx:i,node:clone(m)})}}return res}
-function groupIds(p){return p.g?S.paths.filter(q=>q.g===p.g).map(q=>q.id):[p.id]}
+  if(editTool()&&e.altKey){const hh=hitHandle(pt);if(hh){const k=hh.p.nodes[hh.i],off={x:(hh.side==='i'?k.ix:k.ox)-pt.x,y:(hh.side==='i'?k.iy:k.oy)-pt.y};selNode={pid:hh.p.id,idx:hh.i};selNodes=new Set([nodeKey(hh.p.id,hh.i)]);
+    pend(e,()=>{hist();drag={type:'handle',pid:hh.p.id,idx:hh.i,side:hh.side,off}});schedule();return}}
+  if(penTool()){const pick=(e.ctrlKey||e.metaKey)&&!e.altKey;if(pick){finishDrawing();selectDown(pt,e,'pen')}else penDown(pt,e);return}
+  if(tool==='direct'){directDown(pt,e);return}
+  if(tool==='select')selectDown(pt,e,'select')});
+/* 按下后先不动手：移动超过几个像素才算拖动（go），否则松手算单击（click）。手抖不会再把线带跑，也不会多出撤销步骤 */
+function pend(e,go,click){drag={type:'pend',sx:e.clientX,sy:e.clientY,go,click}}
+const pickNode=(p,i)=>{sel=new Set([p.id]);selNode={pid:p.id,idx:i};selNodes=new Set([nodeKey(p.id,i)])};
+/* 拖点：同一位置连着的点一起走；选了多个点就一起拖 */
+function dragAnchor(p,i,pt){return()=>{hist();const link=[],seen=new Set([nodeKey(p.id,i)]),put=(pid,idx)=>{const k=nodeKey(pid,idx);if(!seen.has(k)){seen.add(k);link.push({pid,idx})}};
+  if(selNodes.size>1&&selNodes.has(nodeKey(p.id,i)))for(const[pid,ix]of selNodesByPath())for(const q of ix)put(pid,q);
+  for(const l of coincidentNodes(p.id,i))put(l.pid,l.idx);for(const l of link.slice())for(const m of coincidentNodes(l.pid,l.idx))put(m.pid,m.idx);
+  const n=p.nodes[i];drag={type:'anchor',pid:p.id,idx:i,off:{x:n.x-pt.x,y:n.y-pt.y},from:{x:n.x,y:n.y},link,skip:new Set([p.id,...link.map(l=>l.pid)])}}}
+/* Alt 拖点：从这个点拉出一对控件，直线点就此变成曲线点 */
+const pullAnchor=(p,i)=>()=>{hist();drag={type:'pull',pid:p.id,idx:i}};
+function resumeAt(p,i){finishDrawing(true);drawing=p.id;drawBase=p.nodes.length;drawRev=i===0;pickNode(p,i);penClick={t:performance.now(),p:p.id,i};schedule();syncPanel()}
+function startAt(q,st){hist();const p=newPath([{x:q.x,y:q.y,ix:q.x,iy:q.y,ox:q.x,oy:q.y,t:tool==='curv'?'auto':'corner',...(st?{st,j:1}:{})}],false);drawing=p.id;drawBase=0;drawRev=false;pickNode(p,0);return p}
+/* Alt+单击 / Shift+单击 的落点：点 → 素材边缘 → 线身（锁定的也算） */
+function joinTarget(pt){const vis=S.paths.filter(q=>q.visible&&q.id!==drawing),ha=hitAnchor(pt,vis.filter(free))||hitAnchor(pt,vis);if(ha){const n=ha.p.nodes[ha.i];return{x:n.x,y:n.y,a:ha}}
+  const se=nearestStampEdge(pt,10*ptrK/V.s);if(se)return{x:se.x,y:se.y,st:{id:se.st.id,fx:se.fx,fy:se.fy}};const hs=hitSeg(pt,vis);return hs?{x:hs.x,y:hs.y}:null}
+function penDown(pt,e){if(penClick){const q=getPath(penClick.p),n=q&&q.nodes[penClick.i];if(!n||!near(pt,n,12))penClick=null}
+  const curv=tool==='curv',sh=e.shiftKey,p=drawing&&getPath(drawing);
+  if(p){/* ---- 正在画 ---- */
+    const ns=drawSeq(p),last=ns[ns.length-1];
+    if(e.altKey){const j=joinTarget(pt);if(j){hist();applyRev(p);p.nodes.push({x:j.x,y:j.y,ix:j.x,iy:j.y,ox:j.x,oy:j.y,t:'corner',j:1,...(j.st?{st:j.st}:{})});finishDrawing();return}}
+    if(ns.length>=2&&near(pt,ns[0],10)){hist();applyRev(p);p.closed=true;finishDrawing(true);invalidate();syncPanel();return}
+    if(near(pt,last,6)){const i=drawRev?0:p.nodes.length-1;pend(e,e.altKey?pullAnchor(p,i):dragAnchor(p,i,pt));return}
+    const own=hitAnchor(pt,[p],6);if(own){selNode={pid:p.id,idx:own.i};pend(e,e.altKey?pullAnchor(p,own.i):dragAnchor(p,own.i,pt));schedule();return}
+    const q0=sh?snap45(last,pt):pt,sn=sh?null:snapTarget(pt,p.id),q=sn||q0;hist();applyRev(p);
+    const nn={x:q.x,y:q.y,ix:q.x,iy:q.y,ox:q.x,oy:q.y,t:curv?'auto':'corner'};if(sn&&sn.st){nn.st=sn.st;nn.j=1}p.nodes.push(nn);const i=p.nodes.length-1;pickNode(p,i);
+    drag=curv?{type:'anchor',pid:p.id,idx:i,off:{x:q.x-pt.x,y:q.y-pt.y},from:{x:q.x,y:q.y},link:[],skip:new Set([p.id]),sx:e.clientX,sy:e.clientY,hold:1}:{type:'newpt',pid:p.id,idx:i};
+    interacting=true;plainLine(p.id)?invalidateLine():invalidate();syncPanel();return}
+  /* ---- 没在画 ---- */
+  if(e.altKey){const ha=hitAnchorPref(pt);if(ha){const own=sel.has(ha.p.id);pickNode(ha.p,ha.i);syncPanel();schedule();pend(e,pullAnchor(ha.p,ha.i),own?null:()=>{startAt(ha.p.nodes[ha.i]);invalidate();syncPanel()});return}
+    const j=joinTarget(pt);if(j){startAt(j,j.st);invalidate();syncPanel()}return}
+  const ha=hitAnchorPref(pt);
+  if(sh&&ha){nodeToggle(ha);return}
+  if(sh){const q=joinTarget(pt)||pt;startAt(q,q.st);drag=curv?null:{type:'newpt',pid:drawing,idx:0};interacting=true;invalidate();syncPanel();return}
+  if(ha){const own=sel.has(ha.p.id),end=isEnd(ha.p,ha.i),{p:hp,i}=ha;if(own){if(!selNodes.has(nodeKey(hp.id,i))||selNodes.size<2)pickNode(hp,i);else selNode={pid:hp.id,idx:i};syncPanel();schedule()}
+    pend(e,()=>{if(!own)pickNode(hp,i);dragAnchor(hp,i,pt)();syncPanel()},()=>{if(end)resumeAt(hp,i);else if(!own){const n=hp.nodes[i];penClick={t:performance.now(),p:hp.id,i,fresh:1};startAt(n);invalidate();syncPanel()}else pickNode(hp,i)});return}
+  /* 选中的线：点线身加点，拖着加就是曲线点 */
+  const hs=hitSeg(pt,targets().filter(free));
+  if(hs){hist();const was=hs.p.nodes.filter(k=>k.t==='auto'),idx=splitAt(hs.p,hs.i,hs.t);pickNode(hs.p,idx);const n=hs.p.nodes[idx];drag={type:'addpt',was,pid:hs.p.id,idx,off:{x:n.x-pt.x,y:n.y-pt.y},sx:e.clientX,sy:e.clientY};interacting=true;invalidate();syncPanel();return}
+  const hl=hitLine(pt);if(hl){sel=new Set([hl.id]);selNode=null;selNodes.clear();selStamp=null;syncPanel();schedule();return}
+  /* 空白处、锁定的线和素材上：直接落笔 */
+  const sn=snapTarget(pt,null),q=sn||pt;selStamp=null;const np=startAt(q,sn&&sn.st);
+  drag=curv?null:{type:'newpt',pid:np.id,idx:0};interacting=true;invalidateLine();syncPanel()}
+function nodeToggle(ha){const k=nodeKey(ha.p.id,ha.i);if(selNodes.has(k)&&selNodes.size>1)selNodes.delete(k);else{selNodes.add(k);sel.add(ha.p.id)}selNode={pid:ha.p.id,idx:ha.i};syncPanel();schedule()}
+function directDown(pt,e){const ha=hitAnchorPref(pt);
+  if(ha){const{p,i}=ha;if(e.shiftKey){nodeToggle(ha);return}
+    if(!(selNodes.size>1&&selNodes.has(nodeKey(p.id,i))))pickNode(p,i);else{sel.add(p.id);selNode={pid:p.id,idx:i}}
+    selStamp=null;pend(e,e.altKey?pullAnchor(p,i):dragAnchor(p,i,pt),()=>{if(!e.altKey)pickNode(p,i)});syncPanel();schedule();return}
+  selectDown(pt,e,'direct')}
+/* 选择：优先级 线 / 花边 → 素材 → 闭合图形内部。已选中的线在手边时，拖动照样拖它；单击则选最贴近光标的那条 */
+function selectDown(pt,e,tl){const grp=tl!=='direct',ids=p=>grp?groupIds(p):[p.id],cyc=tl==='select'&&(e.ctrlKey||e.metaKey),hx=tl==='select'&&!cyc?hitXf(e):null;
+  if(hx){const b=hx.H.b,c=hx.kind==='rot'?selBBoxCenter():{x:(b.x1+b.x2)/2,y:(b.y1+b.y2)/2},h=hx.h,off=h?{x:[b.x1,0,b.x2][h.i]-pt.x,y:[b.y1,0,b.y2][h.j]-pt.y}:{x:0,y:0};
+    pend(e,()=>{hist();drag={type:'xf',kind:hx.kind,b,c,h,off,a0:Math.atan2(pt.y-c.y,pt.x-c.x),orig:targets().map(q=>({id:q.id,nodes:clone(q.nodes),cx:q.sym.cx,cy:q.sym.cy})),fills:fillSnap(fillsFollowing(sel))}},hx.kind==='rot'&&near(pt,{x:(hx.H.rot.x-V.ox)/V.s,y:(hx.H.rot.y-V.oy)/V.s},12)?null:()=>{const h=hitAll(pt)[0];if(h&&sel.has(h.p.id))return;sel=new Set(h?groupIds(h.p):[]);syncPanel()});return}
+  const sst=tl==='select'&&selStamp&&getStamp(selStamp);
+  if(sst&&!sst.lock){const g=stampGrips(sst);
+    if(near(pt,g.rot,11)){pend(e,()=>{hist();drag={type:'stamprot',id:sst.id,cx:g.cx,cy:g.cy,a0:Math.atan2(pt.y-g.cy,pt.x-g.cx),r0:sst.rot||0}});return}
+    if(near(pt,g.scl,11)){pend(e,()=>{hist();drag={type:'stampscale',id:sst.id}});return}}
+  const hits=hitAll(pt),line=hits.filter(h=>!h.k),stTop=tl!=='pen'&&hitStamp(pt);
+  if(cyc&&hits.length){let c=hits.findIndex(h=>sel.has(h.p.id));for(let k=1;k<=hits.length;k++){const h=hits[(c+k+hits.length)%hits.length];if(!sel.has(h.p.id)){sel=new Set(ids(h.p));break}}selNode=null;selNodes.clear();selStamp=null;syncPanel();schedule();toast(L('选中：','Selected: ')+(targets()[0]?.name||''));drag=null;return}
+  if(!line.length&&stTop){selStamp=stTop.id;sel.clear();selNode=null;pend(e,()=>{hist();drag={type:'stamp',id:stTop.id,ox:stTop.x,oy:stTop.y,sx:pt.x,sy:pt.y}});syncPanel();schedule();return}
+  selStamp=null;selNode=null;selNodes.clear();const top=line[0];
+  const move=()=>{if(e.altKey){hist();duplicate(0,true);startMove(pt,true)}else{hist();startMove(pt)}};
+  if(top){if(e.shiftKey){const on=sel.has(top.p.id);ids(top.p).forEach(i=>on?sel.delete(i):sel.add(i));if(!on)pend(e,move)}
+    else{const held=line.find(h=>sel.has(h.p.id)&&h.px<7*ptrK);if(!held)sel=new Set(ids(top.p));pend(e,move,()=>{sel=new Set(ids(top.p));syncPanel()})}
+    syncPanel();schedule();return}
+  /* 闭合图形内部：已选中的可以直接拖；没选中的，单击选中、拖动则是拉框，不会误拖 */
+  const inn=hits[0],click=inn&&(()=>{if(e.shiftKey){const on=sel.has(inn.p.id);ids(inn.p).forEach(i=>on?sel.delete(i):sel.add(i))}else sel=new Set(ids(inn.p));syncPanel()});
+  if(!e.shiftKey&&hits.some(h=>sel.has(h.p.id))){pend(e,move,click);syncPanel();schedule();return}
+  if(!e.shiftKey)sel.clear();const base=new Set(sel);pend(e,()=>{drag={type:'marquee',start:pt,end:pt,base,grp,nodes:tl==='direct'}},click);syncPanel();schedule()}
+function stampGrips(st){const h=stampH(st),cx=st.x+st.w/2,cy=st.y+h/2,a=(st.rot||0)*Math.PI/180,c=Math.cos(a),s=Math.sin(a),T=(x,y)=>({x:cx+x*c-y*s,y:cy+x*s+y*c});return{cx,cy,rot:T(0,-h/2-14/V.s),scl:T(st.w/2,h/2)}}
+function coincidentNodes(pid,idx){const b=getPath(pid);if(!b)return[];const n=b.nodes[idx];if(n.dc)return[];const eps=.12,out=[];for(const q of S.paths){if(!free(q))continue;for(let i=0;i<q.nodes.length;i++){if(q.id===pid&&i===idx)continue;const m=q.nodes[i];if(m.dc)continue;if(Math.abs(m.x-n.x)<eps&&Math.abs(m.y-n.y)<eps)out.push({pid:q.id,idx:i})}}return out}
+function weldSnap(ids){const moving=new Set(ids),mp=[];for(const id of ids){const p=getPath(id);if(p)for(const n of p.nodes)if(!n.dc)mp.push(n)}const res=[],eps=.12;for(const q of S.paths){if(moving.has(q.id)||!free(q))continue;for(let i=0;i<q.nodes.length;i++){const m=q.nodes[i];if(m.dc)continue;let hit=false;for(const a of mp){if(Math.abs(m.x-a.x)<eps&&Math.abs(m.y-a.y)<eps){hit=true;break}}if(hit)res.push({pid:q.id,idx:i,node:clone(m)})}}return res}
+function groupIds(p){return p.g?S.paths.filter(q=>q.g===p.g&&!q.lock).map(q=>q.id):[p.id]}
 function applyMarquee(){const d=drag,x1=Math.min(d.start.x,d.end.x),x2=Math.max(d.start.x,d.end.x),y1=Math.min(d.start.y,d.end.y),y2=Math.max(d.start.y,d.end.y);
-  const ns=new Set(d.base);for(const p of S.paths){if(!p.visible)continue;let hit=false;
-    for(const m of symMats(p.sym)){for(const q of flat(p)){const[x,y]=xf(m,q.x,q.y);if(x>=x1&&x<=x2&&y>=y1&&y<=y2){hit=true;break}}if(hit)break}
-    if(hit)(d.grp?groupIds(p):[p.id]).forEach(i=>ns.add(i))}sel=ns}
+  /* 框到线身就算（按线段算，不只看采样点） */
+  const cross=(a,b)=>{if(Math.max(a.x,b.x)<x1||Math.min(a.x,b.x)>x2||Math.max(a.y,b.y)<y1||Math.min(a.y,b.y)>y2)return false;const In=q=>q.x>=x1&&q.x<=x2&&q.y>=y1&&q.y<=y2;if(In(a)||In(b))return true;const c=[[x1,y1],[x2,y1],[x2,y2],[x1,y2]].map(([x,y])=>(b.x-a.x)*(y-a.y)-(b.y-a.y)*(x-a.x));return Math.min(...c)<=0&&Math.max(...c)>=0};
+  const ns=new Set(d.base);for(const p of S.paths){if(!free(p)||p.nodes.length<2)continue;
+    const hit=shapes(p).some(({pts,bb})=>{if(bb.x2<x1||bb.x1>x2||bb.y2<y1||bb.y1>y2)return false;const n=p.closed?pts.length:pts.length-1;for(let k=0;k<n;k++)if(cross(pts[k],pts[(k+1)%pts.length]))return true;return false});
+    if(hit)(d.grp?groupIds(p):[p.id]).forEach(i=>ns.add(i))}sel=ns;
+  if(d.nodes){selNodes.clear();for(const p of targets())p.nodes.forEach((n,i)=>{if(n.x>=x1&&n.x<=x2&&n.y>=y1&&n.y<=y2)selNodes.add(nodeKey(p.id,i))});const k=[...selNodes][0];selNode=k?{pid:k.slice(0,k.lastIndexOf('|')),idx:+k.slice(k.lastIndexOf('|')+1)}:null}}
 let lastDupFills=null;
 const fillSnap=list=>list.map(f=>({id:f.id,seed:{...f.seed}}));
-function startMove(pt,snap,pushed){drag={type:'move',start:pt,snap,pushed,orig:targets().map(q=>({id:q.id,nodes:clone(q.nodes),cx:q.sym.cx,cy:q.sym.cy})),fills:fillSnap(pushed&&lastDupFills?lastDupFills:fillsFollowing(sel)),weld:weldSnap(sel)};lastDupFills=null;interacting=true;dragGeom.clear();try{for(const q of targets())dragGeom.set(q.id,geom(q))}catch(e){}}
+function startMove(pt,pushed){drag={type:'move',start:pt,orig:targets().map(q=>({id:q.id,nodes:clone(q.nodes),cx:q.sym.cx,cy:q.sym.cy})),fills:fillSnap(pushed&&lastDupFills?lastDupFills:fillsFollowing(sel)),weld:weldSnap(sel)};lastDupFills=null;interacting=true;dragGeom.clear();try{for(const q of targets())dragGeom.set(q.id,geom(q))}catch(e){}}
 cv.addEventListener('pointermove',e=>{const pt=toMM(e);mouse=pt;$('#stPos').textContent=`x ${pt.x.toFixed(2)}  y ${pt.y.toFixed(2)} mm`;
   if(edgePick){const info=outlineArc();if(info){const pr=projOutline(info,pt);if(!edgePick.start){edgePreview={info,hover:pr};$('#hint').textContent=L('沿轮廓取段：点轮廓定起点','Edge segment: click outline to set start')}else{const s0=edgePick.start.s;let d=(((pr.s-s0)%info.per)+info.per)%info.per,dir=d<=info.per/2?1:-1,Ln=edgePick.len>0?edgePick.len:(dir>0?d:info.per-d);edgePreview={info,s0,L:Ln,dir};$('#hint').textContent=L('沿轮廓取段：','Edge: ')+fmt(Ln)+L(' mm（左键确认 / 右键输入长度）',' mm (left-click confirm / right-click type)')}schedule()}return}
-  if(!drag&&tool==='select'&&!spaceDown){const hx=hitXf(e);cv.style.cursor=hx?(hx.kind==='rot'?'alias':XF_CUR[''+hx.h.i+hx.h.j]):'default'}
+  if(altDown!==e.altKey){altDown=e.altKey;schedule()}ptrK=e.pointerType==='touch'?1.9:1;
   if(!drag&&tool==='stitch'){const h=hitStitch(pt);if(JSON.stringify(h)!==JSON.stringify(hoverSt)){hoverSt=h;schedule()}return}
-  if(!drag){if(tool==='pen'||tool==='curv'){hoverSnap=(drawing||e.shiftKey)?snapTarget(pt,drawing):null;hoverAnc=(!drawing&&!e.shiftKey)?hitAnchor(pt,S.paths.filter(q=>q.visible&&!sel.has(q.id))):null;hoverLine=(!drawing&&!e.shiftKey&&!hoverAnc)?hitLine(pt):null;if(hoverLine&&sel.has(hoverLine.id))hoverLine=null;schedule()}else if(hoverSnap||hoverLine||hoverAnc){hoverSnap=hoverLine=hoverAnc=null;schedule()}return}
+  if(!drag){hover(pt,e);return}
+  if(drag.type==='pend'){if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<3.5*ptrK)return;const go=drag.go;drag=null;if(go)go();if(!drag)return;interacting=true;hoverLine=hoverAnc=hoverAdd=null}
   if(drag.type==='pan'){V.ox=drag.ox+e.clientX-drag.sx;V.oy=drag.oy+e.clientY-drag.sy;interacting=true;schedule();return}
   if(drag.type==='marquee'){drag.end=pt;applyMarquee();renderLayers();schedule();return}
   if(drag.type==='stamp'){const st=getStamp(drag.id);if(st){st.x=drag.ox+(pt.x-drag.sx);st.y=drag.oy+(pt.y-drag.sy);if(stampHasBind(st.id))invalidate();stampVer++;}schedule();return}
   if(drag.type==='stampscale'){const st=getStamp(drag.id);if(st){const oh=stampH(st),cx=st.x+st.w/2,cy=st.y+oh/2,a=-(st.rot||0)*Math.PI/180,c=Math.cos(a),si=Math.sin(a),lx=(pt.x-cx)*c-(pt.y-cy)*si;st.w=Math.max(3,Math.abs(lx)*2);const nh=stampH(st);st.x=cx-st.w/2;st.y=cy-nh/2;if(stampHasBind(st.id))invalidate();stampVer++;}schedule();return}
   if(drag.type==='stamprot'){const st=getStamp(drag.id);if(st){let deg=drag.r0+(Math.atan2(pt.y-drag.cy,pt.x-drag.cx)-drag.a0)*180/Math.PI;if(e.shiftKey)deg=Math.round(deg/15)*15;st.rot=((deg%360)+360)%360;if(stampHasBind(st.id))invalidate();stampVer++;}schedule();return}
   if(drag.snap&&!drag.pushed){pushSnap(drag.snap);drag.pushed=true}
+  if(drag.hold||drag.type==='addpt'){if(!drag.live&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<4*ptrK)return;drag.live=1}
   const p=getPath(drag.pid);
-  if(drag.type==='anchor'){const _dx=pt.x-drag.last.x,_dy=pt.y-drag.last.y;moveNode(p.nodes[drag.idx],_dx,_dy);if(drag.link)for(const l of drag.link){const lp=getPath(l.pid);if(lp&&lp.nodes[l.idx])moveNode(lp.nodes[l.idx],_dx,_dy)}drag.last=pt}
-  else if(drag.type==='handle'){setHandle(p.nodes[drag.idx],drag.side,pt.x,pt.y,e.altKey)}
-  else if(drag.type==='newpt'){/* 钢笔按下拖动：拉出手柄，成为平滑点 */const k=p.nodes[drag.idx];if(Math.hypot(pt.x-k.x,pt.y-k.y)*V.s>3){k.t='smooth';k.ox=pt.x;k.oy=pt.y;if(e.altKey){k.t='corner';k.ix=k.x;k.iy=k.y}else{k.ix=2*k.x-pt.x;k.iy=2*k.y-pt.y}}}
-  else if(drag.type==='addpt'){/* 线上加点：拖动时点跟光标走并成为曲线点（auto 自动对称平滑，不出 S）；不拖就是直线点 */const k=p.nodes[drag.idx];if(e.altKey){k.t='corner';}else{k.t='auto';}moveNode(k,pt.x-drag.last.x,pt.y-drag.last.y);drag.last=pt}
+  if(drag.type==='anchor'){let q={x:pt.x+drag.off.x,y:pt.y+drag.off.y};if(e.shiftKey)q=snap45(drag.from,q);else{hoverSnap=snapTarget(q,drag.skip,!drag.hold);if(hoverSnap)q=hoverSnap}
+    const n=p.nodes[drag.idx],dx=q.x-n.x,dy=q.y-n.y;if(n.st&&(dx||dy)){delete n.st}if(drag.hold&&hoverSnap&&hoverSnap.st){n.st=hoverSnap.st;n.j=1}moveNode(n,dx,dy);for(const l of drag.link){const lp=getPath(l.pid);if(lp&&lp.nodes[l.idx])moveNode(lp.nodes[l.idx],dx,dy)}}
+  else if(drag.type==='handle'){const k=p.nodes[drag.idx];let q={x:pt.x+drag.off.x,y:pt.y+drag.off.y};if(e.shiftKey)q=snap45(k,q);setHandle(k,drag.side,q.x,q.y,e.ctrlKey||e.metaKey)}
+  else if(drag.type==='newpt'||drag.type==='pull'){/* 按住拖：拉出弧度，成为曲线点；中途按 Alt 只留出去的一侧，做尖角 */const k=p.nodes[drag.idx],q=e.shiftKey?snap45(k,pt):pt;
+    if(Math.hypot(pt.x-k.x,pt.y-k.y)*V.s>4*ptrK||drag.live){drag.live=1;k.ox=q.x;k.oy=q.y;if(e.altKey&&drag.type==='newpt'){k.t='corner'}else{k.t='smooth';k.ix=2*k.x-q.x;k.iy=2*k.y-q.y}}}
+  else if(drag.type==='addpt'){/* 线上加点：拖着走就是曲线点，两边自动顺过去 */const k=p.nodes[drag.idx];k.t='auto';if(drag.was){for(const w of drag.was)w.t='auto';drag.was=null}moveNode(k,pt.x+drag.off.x-k.x,pt.y+drag.off.y-k.y)}
   else if(drag.type==='xf'){const b=drag.b,c=drag.c;let F;
     if(drag.kind==='rot'){let a=Math.atan2(pt.y-c.y,pt.x-c.x)-drag.a0;if(e.shiftKey)a=Math.round(a/(Math.PI/12))*(Math.PI/12);const ca=Math.cos(a),sa=Math.sin(a);
       F=(x,y)=>[c.x+(x-c.x)*ca-(y-c.y)*sa,c.y+(x-c.x)*sa+(y-c.y)*ca];drag.label=Math.round(a*180/Math.PI)+'°'}
-    else{const h=drag.h,hxp=[b.x1,c.x,b.x2][h.i],hyp=[b.y1,c.y,b.y2][h.j],ax=e.altKey?c.x:[b.x2,c.x,b.x1][h.i],ay=e.altKey?c.y:[b.y2,c.y,b.y1][h.j];
+    else{const h=drag.h,pt={x:mouse.x+drag.off.x,y:mouse.y+drag.off.y},hxp=[b.x1,c.x,b.x2][h.i],hyp=[b.y1,c.y,b.y2][h.j],ax=e.altKey?c.x:[b.x2,c.x,b.x1][h.i],ay=e.altKey?c.y:[b.y2,c.y,b.y1][h.j];
       let sx=h.i!==1&&Math.abs(hxp-ax)>1e-6?(pt.x-ax)/(hxp-ax):1,sy=h.j!==1&&Math.abs(hyp-ay)>1e-6?(pt.y-ay)/(hyp-ay):1;
       if(e.shiftKey){if(h.i!==1&&h.j!==1){const m=Math.max(Math.abs(sx),Math.abs(sy));sx=Math.sign(sx||1)*m;sy=Math.sign(sy||1)*m}else if(h.i===1)sx=Math.abs(sy);else sy=Math.abs(sx)}
       if(Math.abs(sx)<.02)sx=.02*Math.sign(sx||1);if(Math.abs(sy)<.02)sy=.02*Math.sign(sy||1);
@@ -1943,16 +2045,39 @@ cv.addEventListener('pointermove',e=>{const pt=toMM(e);mouse=pt;$('#stPos').text
   else if(drag.type==='ref'){S.ref.x=drag.ox+pt.x-drag.start.x;S.ref.y=drag.oy+pt.y-drag.start.y;schedule();return}
   else if(drag.type==='ellipse'){let x0=drag.start.x,y0=drag.start.y,rx=Math.abs(pt.x-x0),ry=Math.abs(pt.y-y0);if(e.shiftKey)rx=ry=Math.max(rx,ry);
     let cx,cy;if(e.altKey){cx=x0;cy=y0}else{rx/=2;ry/=2;cx=x0+Math.sign(pt.x-x0||1)*rx;cy=y0+Math.sign(pt.y-y0||1)*ry}p.nodes=ellipseNodes(cx,cy,Math.max(rx,.01),Math.max(ry,.01))}
-  invalidate()});
-cv.addEventListener('pointerup',e=>{if(!drag)return;const d=drag;drag=null;fillOff.clear();lineOff.clear();dragGeom.clear();
+  liteDrag(drag)?invalidateLine():invalidate()});
+/* 悬停：提前告诉你这一下会点到什么 */
+function hover(pt,e){const o=[hoverLine,hoverAnc&&hoverAnc.p.id+hoverAnc.i,hoverSnap,hoverAdd,hoverFree];hoverLine=hoverAnc=hoverSnap=hoverAdd=hoverFree=null;
+  if(spaceDown||tool==='hand'||refMoving||pickCenter){if(o.some(Boolean))schedule();return}
+  const ctl=e.ctrlKey||e.metaKey;
+  if(penTool()){let cur='crosshair';
+    if(drawing){const p=getPath(drawing);if(p&&p.nodes.length){const ns=drawSeq(p);if(e.shiftKey)hoverFree=snap45(ns[ns.length-1],pt);else{hoverSnap=snapTarget(pt,p.id);hoverFree=hoverSnap}}}
+    else if(ctl){hoverLine=hitPath(pt);cur='default'}
+    else if(e.altKey){if(hitHandle(pt))cur='grab'}
+    else{hoverAnc=hitAnchorPref(pt);if(!hoverAnc&&!e.shiftKey){hoverAdd=hitSeg(pt,targets().filter(free));if(!hoverAdd)hoverLine=hitLine(pt)}
+      if(!hoverAnc&&!hoverAdd&&!hoverLine){hoverSnap=snapTarget(pt,null)}}
+    cv.style.cursor=cur;schedule();return}
+  if(tool==='select'||tool==='direct'){const hx=tool==='select'&&hitXf(e);let cur='default';
+    if(hx)cur=hx.kind==='rot'?'alias':XF_CUR[''+hx.h.i+hx.h.j];
+    else{if(tool==='direct'){if(e.altKey&&hitHandle(pt))cur='grab';else hoverAnc=hitAnchorPref(pt)}
+      if(!hoverAnc&&cur==='default'){const hs=hitAll(pt),h=hs[0],st=(!h||h.k)&&hitStamp(pt);if(st)cur='move';else if(h){if(!sel.has(h.p.id))hoverLine=h.p;if(!h.k||hs.some(q=>sel.has(q.p.id)))cur='move'}}else if(hoverAnc)cur='move'}
+    cv.style.cursor=cur}
+  if(o[0]!==hoverLine||o[1]!==(hoverAnc&&hoverAnc.p.id+hoverAnc.i)||altDown||o[2])schedule()}
+function endDrag(e,cancel){if(!drag)return;const d=drag;drag=null;fillOff.clear();lineOff.clear();dragGeom.clear();hoverSnap=null;
+  if(d.type==='pend'){if(d.click&&!cancel)d.click();schedule();return}
   if(d.type&&d.type.indexOf('stamp')===0)autosave();
   if(d.type==='ellipse'){const p=getPath(d.pid);const pt=toMM(e);if(Math.hypot(pt.x-d.start.x,pt.y-d.start.y)<.3)p.nodes=ellipseNodes(d.start.x,d.start.y,2,2)}
-  updateCursor();invalidate();syncPanel()});
-cv.addEventListener('dblclick',e=>{const pt=toMM(e);
-  if(tool==='pen'||tool==='curv'||tool==='direct'){const ha=hitAnchor(pt,tool==='direct'?[...editable(),...S.paths.filter(p=>p.visible)]:editable());
-    if(ha){hist();toggleNode(ha.p,ha.i);sel.add(ha.p.id);selNode={pid:ha.p.id,idx:ha.i};invalidate();syncPanel();return}}
+  updateCursor();if(d.type==='pan'){schedule();return}liteDrag(d)&&(!S.fills.length||drawing===d.pid)?invalidateLine():invalidate();syncPanel()}
+cv.addEventListener('pointerup',e=>endDrag(e));cv.addEventListener('pointercancel',e=>endDrag(e,true));
+cv.addEventListener('pointerleave',()=>{if(!drag&&(hoverLine||hoverAnc||hoverAdd||hoverSnap)){hoverLine=hoverAnc=hoverAdd=hoverSnap=null;schedule()}});
+cv.addEventListener('dblclick',e=>{const pt=toMM(e);drag=null;
+  if(penTool()){/* 双击线上的点 = 切直线 / 曲线；画线时双击 = 收笔 */
+    const c=penClick;penClick=null;
+    if(c&&performance.now()-c.t<700){if(c.fresh&&undoS.length)undoS.pop();finishDrawing(true);const p=getPath(c.p);if(p&&p.nodes[c.i]){hist();toggleNode(p,c.i);pickNode(p,c.i)}invalidate();syncPanel();return}
+    if(drawing){const id=drawing,one=getPath(id)&&getPath(id).nodes.length<2;finishDrawing();if(one&&undoS.length)undoS.pop();return}}
+  if(editTool()){const ha=hitAnchor(pt,targets().filter(free),10);if(ha){hist();toggleNode(ha.p,ha.i);pickNode(ha.p,ha.i);invalidate();syncPanel();return}}
   if(tool!=='direct'&&tool!=='select')return;
-  for(const p of [...targets(),...S.paths]){const b=nearestSeg(p,pt);if(b.d<7/V.s){hist();const idx=splitAt(p,b.i,b.t);sel=new Set([p.id]);selNode={pid:p.id,idx};if(tool==='select')setTool('direct');invalidate();syncPanel();return}}});
+  const hs=hitSeg(pt,targets().filter(free))||hitSeg(pt,S.paths.filter(free));if(hs){hist();const idx=splitAt(hs.p,hs.i,hs.t);if(tool==='select')setTool('direct');pickNode(hs.p,idx);invalidate();syncPanel()}});
 cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;
   if(e.ctrlKey||!e.shiftKey&&!(e.deltaX&&!e.ctrlKey)){const f=Math.exp(-e.deltaY*(e.ctrlKey?.01:.0015));const ns=Math.max(.2,Math.min(400,V.s*f));V.ox=mx-(mx-V.ox)*ns/V.s;V.oy=my-(my-V.oy)*ns/V.s;V.s=ns}
   else{V.ox-=e.deltaX;V.oy-=e.deltaY}
@@ -1960,7 +2085,7 @@ cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientR
 const ctxMenu=document.createElement('div');ctxMenu.className='ctxmenu';ctxMenu.style.display='none';document.body.appendChild(ctxMenu);
 const hideCtx=()=>{ctxMenu.style.display='none'};
 document.addEventListener('pointerdown',e=>{if(!ctxMenu.contains(e.target))hideCtx()},true);
-window.addEventListener('blur',hideCtx);window.addEventListener('scroll',hideCtx,true);
+window.addEventListener('blur',()=>{hideCtx();altDown=false;spaceDown=false;schedule()});window.addEventListener('scroll',hideCtx,true);
 function closeOpenSel(){if(!sel.size)return;hist();for(const p of targets())if(p.nodes.length>2||p.closed)p.closed=!p.closed;invalidate();syncPanel()}
 function delSelPaths(){selNode=null;selNodes.clear();const t=tool;tool='select';deleteSel();tool=t}
 cv.addEventListener('contextmenu',e=>{e.preventDefault();
@@ -1973,44 +2098,84 @@ cv.addEventListener('contextmenu',e=>{e.preventDefault();
     const inp=prompt(L('这段的长度 mm（沿鼠标方向）','Segment length (mm, toward cursor)'),fmt(Math.max(1,cur)));if(inp===null){schedule();return}
     const Ln=parseFloat(inp);if(!(Ln>0)){toast(L('请输入正数','Enter a positive number'));return}
     edgeMake(info,s0,Ln,dir);return}
-  const pen=(tool==='pen'||tool==='curv'||tool==='direct');let items=[];
-  const _pt=toMM(e),_hs=(!pen)?hitStamp(_pt):null;
-  if(_hs){selStamp=_hs.id;sel.clear();selNode=null;syncPanel();schedule();items=[
-    [L('左右翻转 Flip H','Flip horizontal'),()=>flipStamp(_hs.id,'h')],
-    [L('上下翻转 Flip V','Flip vertical'),()=>flipStamp(_hs.id,'v')],
-    [L('复制 Duplicate','Duplicate'),()=>dupStamp(_hs.id)],
-    [L('删除 Delete','Delete'),()=>delStamp(_hs.id)]];}
-  else if(pen&&drawing){const p=getPath(drawing);items=[
-    [L('完成这条线 Finish','Finish line'),()=>finishDrawing(false)],
-    [L('闭合并完成 Close & finish','Close & finish'),()=>{if(p&&p.nodes.length>2){hist();p.closed=true}finishDrawing(false)}]];}
-  else if(pen&&selNodes.size){items=[
-    [L('曲线点 Curve point','Curve point'),()=>applyNodeType('curve')],
-    [L('直线点 Straight point','Straight point'),()=>applyNodeType('corner')],
-    [L('断开此处连接 Disconnect','Disconnect'),()=>{hist();for(const k of selNodes){const sp=k.lastIndexOf('|'),p=getPath(k.slice(0,sp)),i=+k.slice(sp+1);if(p&&p.nodes[i])p.nodes[i].dc=1}invalidate()}],
-    [L('在此断开成两段 Split here','Split into two here'),()=>{const k=[...selNodes][0];if(!k)return;const sp=k.lastIndexOf('|');splitPathAt(k.slice(0,sp),+k.slice(sp+1))}],
-    [L('重新连接 Reconnect','Reconnect'),()=>{hist();for(const k of selNodes){const sp=k.lastIndexOf('|'),p=getPath(k.slice(0,sp)),i=+k.slice(sp+1);if(p&&p.nodes[i])delete p.nodes[i].dc}invalidate()}],
-    [L('删除这些点 Delete points','Delete points'),()=>deleteSelNodes()]];}
-  else if(sel.size){items=[
-    [L('导出为资产 (PNG) Export as asset','Export as asset (PNG)'),()=>exportSelAsset()],
-    [L('导出为资产文件 (可编辑) Export editable','Export editable asset (file)'),()=>exportSelFile()],
-    [L('存入素材库 Save to library','Save to library'),()=>saveToLibrary()],
-    [L('复制 Duplicate','Duplicate'),()=>duplicate()],
-    [L('闭合 / 断开 Close/Open','Close / open'),()=>closeOpenSel()],
-    [L('删除 Delete','Delete'),()=>delSelPaths()]];}
+  const pen=editTool(),pt=toMM(e),SEP=['-'];let items=[];drag=null;
+  const nAll=lockedCount(),unAll=nAll?[[L(`全部解锁（${nAll}）`,`Unlock all (${nAll})`),unlockAll,'Shift+K']]:[];
+  if(pen&&drawing){const p=getPath(drawing);items=[
+    [L('完成这条线','Finish line'),()=>finishDrawing(false),'Enter'],
+    [L('闭合并完成','Close & finish'),()=>{if(p&&p.nodes.length>2){hist();applyRev(p);p.closed=true}finishDrawing(false)}],
+    [L('退一个点','Remove last point'),()=>deleteSel(),'Backspace']]}
+  else if(tool==='fill'){const f=fillAt(pt);if(f){if(!f.lock&&!selFills.has(f.id)){pickFill(f.id);syncPanel();schedule()}
+      items=f.lock?[[L('解锁这个填充','Unlock fill'),()=>setLock([f],false)]]:[[L('锁定','Lock'),()=>setLock(selFillList(),true),'K'],SEP,...layItems(),SEP,[L('删除','Delete'),()=>deleteSel(),'Del']]}
+    if(unAll.length)items.push(SEP,...unAll)}
+  else{const all=hitAll(pt,{locked:true}),hits=all.filter(h=>!h.p.lock),line=hits.filter(h=>!h.k),lk=all.filter(h=>h.p.lock&&(!h.k||!line.length)).map(h=>h.p),st=!line.length&&hitStamp(pt,true);
+    const inBox=(()=>{const b=sel.size&&selBox();return b&&pt.x>=b.x1&&pt.x<=b.x2&&pt.y>=b.y1&&pt.y<=b.y2})();
+    /* 右键先对准光标下的东西；点在已选中的东西上则保留选择 */
+    if(st&&!(hits.length&&sel.has(hits[0].p.id))){selStamp=st.lock?null:st.id;sel.clear();selNode=null;selNodes.clear();
+      items=st.lock?[[L('解锁这个素材','Unlock asset'),()=>setLock([st],false)]]:[
+        [L('锁定','Lock'),()=>setLock([st],true),'K'],SEP,
+        [L('置于素材最上','Bring to front'),()=>stampOrder(st,1)],[L('置于素材最下','Send to back'),()=>stampOrder(st,-1)],
+        [st.under?L('盖在线上面','Place above lines'):L('垫到线下面','Place below lines'),()=>{hist();st.under=!st.under;stampVer++;invalidate();autosave()}],SEP,
+        [L('左右翻转','Flip horizontal'),()=>flipStamp(st.id,'h')],[L('上下翻转','Flip vertical'),()=>flipStamp(st.id,'v')],
+        [L('复制','Duplicate'),()=>dupStamp(st.id)],[L('删除','Delete'),()=>delStamp(st.id),'Del']]}
+    else{const ha=pen&&hitAnchorPref(pt),any=hits.some(h=>sel.has(h.p.id));
+      if(ha){if(!selNodes.has(nodeKey(ha.p.id,ha.i)))pickNode(ha.p,ha.i)}
+      else if(hits.length&&!any){sel=new Set(tool==='select'?groupIds(hits[0].p):[hits[0].p.id]);selNode=null;selNodes.clear();selStamp=null}
+      else if(!hits.length&&lk.length){sel.clear();selNode=null;selNodes.clear()}
+      else if(!hits.length&&!inBox&&!selNodes.size){sel.clear();selNode=null}
+      if(pen&&selNodes.size){const each=fn=>{hist();for(const k of selNodes){const s=k.lastIndexOf('|'),p=getPath(k.slice(0,s)),i=+k.slice(s+1);if(p&&p.nodes[i])fn(p.nodes[i])}invalidate()};items.push(
+        [L('曲线点（自动顺滑）','Curve point (auto smooth)'),()=>applyNodeType('curve')],
+        [L('直线点','Straight point'),()=>applyNodeType('corner')],
+        [L('删除这些点','Delete points'),()=>deleteSelNodes(),'Del'],
+        [L('在此断开成两段','Split into two here'),()=>{const k=[...selNodes][0];if(!k)return;const s=k.lastIndexOf('|');splitPathAt(k.slice(0,s),+k.slice(s+1))}],
+        [L('断开此处连接','Disconnect from other lines'),()=>each(n=>{n.dc=1})],
+        [L('重新连接','Reconnect'),()=>each(n=>{delete n.dc})],SEP)}
+      if(sel.size){const t=targets(),n=t.length;items.push([n>1?L(`选中 ${n} 条`,`${n} selected`):t[0]?t[0].name:'',null],
+        [L('锁定','Lock'),lockSel,'K'],SEP,...layItems());
+        const und=hits.filter(h=>!sel.has(h.p.id)).slice(0,6);if(und.length){items.push(SEP,[L('这里叠着的其他线','Also under the cursor'),null]);for(const h of und)items.push([h.p.name,()=>{sel=new Set([h.p.id]);selNode=null;selNodes.clear();syncPanel();schedule()}])}
+        items.push(SEP,[L('整条线重新顺滑','Re-smooth line'),()=>smoothSel()],[L('闭合 / 断开','Close / open'),()=>closeOpenSel()],[L('复制','Duplicate'),()=>duplicate(),'Ctrl+D'],[L('删除','Delete'),()=>delSelPaths()],SEP,
+        [L('存入素材库','Save to library'),()=>saveToLibrary()],
+        [L('导出为资产 (PNG)','Export as asset (PNG)'),()=>exportSelAsset()],
+        [L('导出为资产文件（可编辑）','Export editable asset (file)'),()=>exportSelFile()])}}
+    if(lk.length)items.unshift(...lk.slice(0,4).map(p=>[L('解锁「','Unlock "')+p.name+L('」','"'),()=>setLock([p,...fillsFollowing(new Set([p.id]),true)],false)]),SEP);
+    if(unAll.length)items.push(SEP,...unAll);syncPanel();schedule()}
   if(!items.length&&S.mode==='piece'&&activeLoops()){items=[
-    [L('轮廓变结构线 Outline → lines','Outline → lines'),()=>outlineToStructure()],
-    [L('退出版片 Exit piece','Exit piece'),()=>exitPiece()]];}
+    [L('轮廓变结构线','Outline → lines'),()=>outlineToStructure()],
+    [L('退出版片','Exit piece'),()=>exitPiece()]]}
   if(!items.length){hideCtx();return}
-  ctxMenu.innerHTML='';for(const[label,fn]of items){const d=document.createElement('div');d.className='cmi';d.textContent=label;d.onclick=ev=>{ev.stopPropagation();fn();hideCtx()};ctxMenu.appendChild(d)}
-  ctxMenu.style.left=Math.min(e.clientX,innerWidth-200)+'px';ctxMenu.style.top=Math.min(e.clientY,innerHeight-10-items.length*30)+'px';ctxMenu.style.display='block'});
+  ctxMenu.innerHTML='';let prevSep=true;items.forEach(([label,fn,key],n)=>{const d=document.createElement('div');if(label==='-'){if(prevSep||n===items.length-1)return;prevSep=true;d.className='cms';ctxMenu.appendChild(d);return}prevSep=false;
+    d.className=fn?'cmi':'cmh';const s=document.createElement('span');s.textContent=label;d.appendChild(s);if(key){const k=document.createElement('kbd');k.textContent=key;d.appendChild(k)}if(fn)d.onclick=ev=>{ev.stopPropagation();hideCtx();fn()};ctxMenu.appendChild(d)});
+  ctxMenu.style.display='block';const r=ctxMenu.getBoundingClientRect();ctxMenu.style.left=Math.max(4,Math.min(e.clientX,innerWidth-r.width-6))+'px';ctxMenu.style.top=Math.max(4,Math.min(e.clientY,innerHeight-r.height-6))+'px'});
+/* ---- 锁定：锁住的东西点不到、框不到、不会被带着走，但看得见、能吸附，可以放心在上面叠线 ---- */
+function setLock(list,on){list=list.filter(Boolean);if(!list.length)return;hist();for(const q of list){if(on){q.lock=true;sel.delete(q.id);selFills.delete(q.id);if(selStamp===q.id)selStamp=null}else delete q.lock}
+  if(on){selNode=null;selNodes.clear();if(selFill&&!selFills.has(selFill))selFill=[...selFills].pop()??null}hoverLine=hoverAnc=hoverAdd=null;schedule();syncPanel();autosave();
+  toast(on?L(`已锁定 ${list.length} 个，右键可解锁`,`Locked ${list.length}. Right-click to unlock`):L(`已解锁 ${list.length} 个`,`Unlocked ${list.length}`))}
+function lockSel(){finishDrawing(true);if(tool==='fill'&&selFills.size){setLock(selFillList(),true);return}if(selStamp&&!sel.size){setLock([getStamp(selStamp)],true);return}const t=targets();if(t.length)setLock([...t,...fillsFollowing(sel)],true)}
+const allItems=()=>[...S.paths,...S.fills,...(S.stamps||[])],lockedCount=()=>allItems().filter(q=>q.lock).length;
+function unlockAll(){setLock(allItems().filter(q=>q.lock),false)}
+/* ---- 叠放：lay 越大越在上面，真的压住下面的，不再随机一上一下 ---- */
+function layItems(){const f=m=>()=>restack(tool==='fill'?selFillList():targets(),m);return[[L('置于顶层','Bring to front'),f('top'),'Shift+]'],[L('上移一层','Bring forward'),f(1),']'],[L('下移一层','Send backward'),f(-1),'['],[L('置于底层','Send to back'),f('bottom'),'Shift+[']]}
+function restack(list,m){if(!list.length||!m)return;hist();const mv=new Set(list);if(tool!=='fill')for(const f of fillsFollowing(sel))mv.add(f);
+  const v=q=>q.lay||0,rest=[...S.paths,...S.fills].filter(q=>!mv.has(q)).map(v),mine=[...mv].map(v),lo=Math.min(...mine),hi=Math.max(...mine);
+  const d=m==='top'?(rest.length?Math.max(...rest)+1-lo:0):m==='bottom'?(rest.length?Math.min(...rest)-1-hi:0):m;
+  for(const q of mv){const n=v(q)+d;if(n)q.lay=n;else delete q.lay}
+  /* 名次压紧，最多 32 层 */
+  const all=[...S.paths,...S.fills],vs=[...new Set(all.map(v))].sort((a,b)=>a-b),z=Math.max(0,vs.indexOf(0));for(const q of all){const n=vs.indexOf(v(q))-z;if(n)q.lay=n;else delete q.lay}
+  S.paths=S.paths.map((p,i)=>[p,i]).sort((a,b)=>v(a[0])-v(b[0])||a[1]-b[1]).map(a=>a[0]);S.fills=S.fills.map((p,i)=>[p,i]).sort((a,b)=>v(a[0])-v(b[0])||a[1]-b[1]).map(a=>a[0]);invalidate();syncPanel()}
+function stampOrder(st,d){hist();S.stamps=S.stamps.filter(s=>s!==st);d>0?S.stamps.push(st):S.stamps.unshift(st);stampVer++;schedule();syncPanel();autosave()}
+/* 把选中线上的曲线点全部恢复成自动顺滑（旧文件的线也换成新算法），直线点不动 */
+function smoothSel(){const t=targets();if(!t.length)return;hist();for(const p of t){p.cp=1;for(const n of p.nodes)if(n.t!=='corner')n.t='auto'}invalidate();syncPanel()}
 
-function deleteSel(){if(selStamp&&!sel.size&&!selNode){delStamp(selStamp);return}if(tool==='stitch'&&selSt){stDelete();return}if(tool==='fill'&&selFills.size){hist();S.fills=S.fills.filter(f=>!selFills.has(f.id));pickFill(null);invalidate();syncPanel();return}if((tool==='direct'||tool==='pen'||tool==='curv')&&selNode){const p=getPath(selNode.pid);if(p){hist();deleteNode(p,selNode.idx)}}
+function deleteSel(){
+  /* 画线途中删除 = 退一个点，接着画 */
+  if(drawing&&penTool()){const p=getPath(drawing);if(p&&!drawRev&&p.nodes.length-1>Math.max(0,drawBase-1)){hist();p.nodes.pop();if(p.nodes.length)pickNode(p,p.nodes.length-1);invalidate();syncPanel()}else if(p&&p.nodes.length<2){finishDrawing()}else finishDrawing();return}
+  if(editTool()&&selNodes.size>1){deleteSelNodes();return}
+  if(selStamp&&!sel.size&&!selNode){delStamp(selStamp);return}if(tool==='stitch'&&selSt){stDelete();return}if(tool==='fill'&&selFills.size){hist();S.fills=S.fills.filter(f=>!selFills.has(f.id));pickFill(null);invalidate();syncPanel();return}if((tool==='direct'||tool==='pen'||tool==='curv')&&selNode){const p=getPath(selNode.pid);if(p){hist();deleteNode(p,selNode.idx)}}
   else if(sel.size){hist();const fl=new Set(fillsFollowing(sel));S.fills=S.fills.filter(f=>!fl.has(f));S.paths=S.paths.filter(p=>!sel.has(p.id));sel.clear();drawing=null}invalidate();syncPanel()}
 function duplicate(off=3,noHist){if(!sel.size)return;if(!noHist)hist();const ns=new Set(),fl=fillsFollowing(sel);
   lastDupFills=fl.map(f=>{const c=clone(f);c.id=uid();c.seed={x:f.seed.x+off,y:f.seed.y+off};S.fills.push(c);return c});
   const gm={};for(const p of targets()){const q=clone(p);q.id=uid();q.name=p.name+' 副本';if(q.g)q.g=gm[q.g]||(gm[q.g]=uid());q.nodes.forEach(n=>moveNode(n,off,off));q.sym.cx+=off;q.sym.cy+=off;S.paths.push(q);ns.add(q.id)}sel=ns;invalidate();syncPanel()}
 function nudge(dx,dy){if(!sel.size)return;histThrottle();
-  if(tool!=='select'&&selNode){const p=getPath(selNode.pid);if(p)moveNode(p.nodes[selNode.idx],dx,dy)}
+  if(tool!=='select'&&selNode){if(selNodes.size>1)for(const[pid,ix]of selNodesByPath()){const q=getPath(pid);if(q)for(const i of ix)if(q.nodes[i])moveNode(q.nodes[i],dx,dy)}else{const p=getPath(selNode.pid);if(p)moveNode(p.nodes[selNode.idx],dx,dy)}}
   else{const fl=fillsFollowing(sel);for(const p of targets()){p.nodes.forEach(n=>moveNode(n,dx,dy));p.sym.cx+=dx;p.sym.cy+=dy}for(const f of fl)f.seed={x:f.seed.x+dx,y:f.seed.y+dy}}invalidate();syncPanel()}
 function selBox(){let x1=Infinity,y1=Infinity,x2=-Infinity,y2=-Infinity;
   for(const p of targets()){if(!p.visible)continue;const f=flat(p);for(const m of symMats(p.sym))for(const q of f){const[x,y]=xf(m,q.x,q.y);x1=Math.min(x1,x);y1=Math.min(y1,y);x2=Math.max(x2,x);y2=Math.max(y2,y)}}
@@ -2020,12 +2185,12 @@ function symPivot(){const t=targets().filter(p=>p.sym&&p.sym.type!=='none');if(!
 function selBBoxCenter(){const sp=symPivot();if(sp)return sp;const b=selBox();return b?{x:(b.x1+b.x2)/2,y:(b.y1+b.y2)/2}:{x:0,y:0}}
 /* 选择工具的变换框：8 个缩放点 + 上方旋转点；也可以在四角外侧拖动旋转 */
 function xfHandles(){if(tool!=='select'||!sel.size||drawing)return null;const b=selBox();if(!b)return null;
-  const X=[sX(b.x1),(sX(b.x1)+sX(b.x2))/2,sX(b.x2)],Y=[sY(b.y1),(sY(b.y1)+sY(b.y2))/2,sY(b.y2)],hs=[];
-  for(let j=0;j<3;j++)for(let i=0;i<3;i++){if(i===1&&j===1)continue;hs.push({i,j,x:X[i],y:Y[j]})}
+  const P=10,X=[sX(b.x1)-P,(sX(b.x1)+sX(b.x2))/2,sX(b.x2)+P],Y=[sY(b.y1)-P,(sY(b.y1)+sY(b.y2))/2,sY(b.y2)+P],hs=[];/* 外扩几像素，点线时不会误碰缩放点 */
+  for(let j=0;j<3;j++)for(let i=0;i<3;i++){if(i===1&&j===1)continue;if(i===1&&X[2]-X[0]<44||j===1&&Y[2]-Y[0]<44)continue;hs.push({i,j,x:X[i],y:Y[j]})}
   return{b,X,Y,hs,rot:{x:X[1],y:Y[0]-26}}}
 function hitXf(e){const H=xfHandles();if(!H)return null;const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;
-  if(Math.hypot(mx-H.rot.x,my-H.rot.y)<8)return{kind:'rot',H};
-  for(const h of H.hs)if(Math.abs(mx-h.x)<6&&Math.abs(my-h.y)<6)return{kind:'scale',h,H};
+  if(Math.hypot(mx-H.rot.x,my-H.rot.y)<10*ptrK)return{kind:'rot',H};
+  for(const h of H.hs)if(Math.abs(mx-h.x)<7*ptrK&&Math.abs(my-h.y)<7*ptrK)return{kind:'scale',h,H};
   for(const h of H.hs)if(h.i!==1&&h.j!==1){const d=Math.hypot(mx-h.x,my-h.y),out=(mx-h.x)*(h.i-1)>=0&&(my-h.y)*(h.j-1)>=0;if(d<22&&d>=6&&out)return{kind:'rot',H}}
   return null}
 const XF_CUR={'00':'nwse-resize','22':'nwse-resize','20':'nesw-resize','02':'nesw-resize','10':'ns-resize','12':'ns-resize','01':'ew-resize','21':'ew-resize'};
@@ -2034,6 +2199,7 @@ function transformSel(fn){if(!sel.size)return;hist();const c=selBBoxCenter();con
 
 window.addEventListener('keydown',e=>{const k=e.key.toLowerCase(),m=e.ctrlKey||e.metaKey;
   if(e.target.matches('input,select,textarea')){if(k==='enter')e.target.blur();return}
+  if(k==='alt'){e.preventDefault();if(!altDown){altDown=true;schedule()}return}
   if(k==='escape'&&edgePick){edgePick=null;edgePreview=null;updateHint();schedule();return}
   if($('#exportDlg').open)return;
   if(m&&k==='z'){e.preventDefault();e.shiftKey?redo():undo();return}
@@ -2041,21 +2207,23 @@ window.addEventListener('keydown',e=>{const k=e.key.toLowerCase(),m=e.ctrlKey||e
   if(m&&k==='s'){e.preventDefault();saveProject(e.shiftKey);return}
   if(m&&k==='d'){e.preventDefault();duplicate();return}
   if(m&&k==='g'){e.preventDefault();e.shiftKey?ungroup():group();return}
-  if(m&&k==='a'){e.preventDefault();finishDrawing(true);sel=new Set(S.paths.filter(p=>p.visible).map(p=>p.id));selNode=null;syncPanel();schedule();return}
+  if(m&&k==='a'){e.preventDefault();finishDrawing(true);sel=new Set(S.paths.filter(free).map(p=>p.id));selNode=null;selNodes.clear();syncPanel();schedule();return}
   if(k===' '){e.preventDefault();if(!spaceDown){spaceDown=true;updateCursor()}return}
-  if(k==='escape'||k==='enter'){if(selSt&&k==='escape'){selSt=null;syncPanel();schedule();return}if(pickCenter){pickCenter=false;updateCursor();updateHint();schedule()}if(drawing)finishDrawing();else if(k==='escape'){sel.clear();selNode=null;syncPanel();schedule()}return}
+  if(k==='escape'||k==='enter'){if(selSt&&k==='escape'){selSt=null;syncPanel();schedule();return}if(pickCenter){pickCenter=false;updateCursor();updateHint();schedule()}if(drawing)finishDrawing();else if(k==='escape'){sel.clear();selNode=null;selNodes.clear();selStamp=null;syncPanel();schedule()}return}
   if(k==='delete'||k==='backspace'){e.preventDefault();deleteSel();return}
   const st=e.shiftKey?5:.5;if(k==='arrowleft'){e.preventDefault();nudge(-st,0);return}if(k==='arrowright'){e.preventDefault();nudge(st,0);return}
   if(k==='arrowup'){e.preventDefault();nudge(0,-st);return}if(k==='arrowdown'){e.preventDefault();nudge(0,st);return}
-  if(m)return;const map={v:'select',a:'direct',p:'pen',c:'curv',l:'ellipse',s:'stitch',f:'fill',h:'hand'};if(map[k])setTool(map[k])});
-window.addEventListener('keyup',e=>{if(e.key===' '){spaceDown=false;updateCursor()}});
+  if(m)return;if(k==='k'){e.shiftKey?unlockAll():lockSel();return}
+  {const br=e.code==='BracketRight'?1:e.code==='BracketLeft'?-1:0;if(br){e.preventDefault();restack(tool==='fill'?selFillList():targets(),e.shiftKey?(br>0?'top':'bottom'):br);return}}
+  const map={v:'select',a:'direct',p:'pen',c:'curv',l:'ellipse',s:'stitch',f:'fill',h:'hand'};if(map[k])setTool(map[k])});
+window.addEventListener('keyup',e=>{if(e.key==='Alt'){e.preventDefault();altDown=false;schedule()}if(e.key===' '){spaceDown=false;updateCursor()}});
 
 /* ============ 针工具 Stitch：点一针来选中，改针法、加减针、改钩进哪一针 ============ */
 let curSt='sc',selSt=null,hoverSt=null;
-const rowPaths=()=>S.paths.filter(p=>p.visible&&p.row&&(p.row.kind==='chain'||p.row.kind==='row'));
+const rowPaths=()=>S.paths.filter(p=>free(p)&&p.row&&(p.row.kind==='chain'||p.row.kind==='row'));
 const inkCol=()=>{if(opt.bg==='checker')return'#f2f2f2';const[r,g,b]=hex2rgb(opt.bg);return r*.3+g*.59+b*.11<110?'#f2f2f2':'#1b1b1d'};
 function hitStitch(pt){let best=null,bd=Math.max(stitchW()*.65,7/V.s);
-  for(const p of rowPaths()){const g=geom(p);g.copies.forEach((c,ci)=>c.ctr.forEach((q,i)=>{const d=Math.hypot(pt.x-q.x,pt.y-q.y);if(d<bd){bd=d;best={pid:p.id,i,ci}}}))}
+  if(!rowPaths().length)return null;for(const p of rowPaths()){const g=geom(p);g.copies.forEach((c,ci)=>c.ctr.forEach((q,i)=>{const d=Math.hypot(pt.x-q.x,pt.y-q.y);if(d<bd){bd=d;best={pid:p.id,i,ci}}}))}
   return best}
 const stRange=()=>selSt?[Math.min(selSt.i,selSt.j??selSt.i),Math.max(selSt.i,selSt.j??selSt.i)]:null;
 function stitchDown(pt,e){const h=hitStitch(pt);
@@ -2102,8 +2270,8 @@ const pickFill=(id,add)=>{if(!add)selFills.clear();if(id==null){selFill=null;ret
 const selFillList=()=>S.fills.filter(f=>selFills.has(f.id));
 const getFill=id=>S.fills.find(f=>f.id===id);
 function fillAt(pt){for(let i=S.fills.length-1;i>=0;i--){const f=S.fills[i];const R=regionOf(f);if(R.n&&regionInside(R)(pt.x,pt.y))return f}return null}
-function fillDown(pt,e){for(let i=S.fills.length-1;i>=0;i--){const q=S.fills[i];if(q.visible!==false&&Math.hypot(pt.x-q.seed.x,pt.y-q.seed.y)*V.s<9){pickFill(q.id,e.shiftKey);if(e.shiftKey){syncPanel();schedule();return}drag={type:'seed',fid:q.id,snap:snapStr()};interacting=true;syncPanel();return}}
-  const f=fillAt(pt);
+function fillDown(pt,e){for(let i=S.fills.length-1;i>=0;i--){const q=S.fills[i];if(q.visible!==false&&!q.lock&&Math.hypot(pt.x-q.seed.x,pt.y-q.seed.y)*V.s<9){pickFill(q.id,e.shiftKey);if(e.shiftKey){syncPanel();schedule();return}drag={type:'seed',fid:q.id,snap:snapStr()};interacting=true;syncPanel();return}}
+  const f=fillAt(pt);if(f&&f.lock){pickFill(null);syncPanel();schedule();toast(L('这个填充锁定了，右键可解锁','This fill is locked. Right-click to unlock'));return}
   if(f){if(e.altKey){hist();S.fills=S.fills.filter(q=>q!==f);pickFill(null);invalidate();syncPanel();return}pickFill(f.id,e.shiftKey);syncPanel();schedule();return}
   if(e.shiftKey)return;
   if(curFill==='motif'&&!S.motif){toast('先选中几条线，在「区域填充」里点「用选中的线做一个单元」');return}
@@ -2112,8 +2280,8 @@ function fillDown(pt,e){for(let i=S.fills.length-1;i>=0;i--){const q=S.fills[i];
   if(curFill==='motif')nf.motif=clone(S.motif);const R=regionOf(nf);if(!R.n){toast('点在结构线上了：请点在线围出来的空白里');return}
   hist();S.fills.push(nf);pickFill(null);if(R.open)toast('这个区域没有被结构线围住，会一直填到花边上下边缘');invalidate();syncPanel()}
 /* 被选中的线完全围住的填充：移动、旋转、缩放、复制、删除这些线时，填充跟着一起 */
-function fillsFollowing(ids){const out=[];if(!ids.size)return out;
-  for(const f of S.fills){const R=regionOf(f);if(!R.n||R.open)continue;const{gx,gy,res,walls}=R.M,m=R.mask,edge=[];
+function fillsFollowing(ids,locked){const out=[];if(!ids.size)return out;
+  for(const f of S.fills){if(f.lock&&!locked)continue;const R=regionOf(f);if(!R.n||R.open)continue;const{gx,gy,res,walls}=R.M,m=R.mask,edge=[];
     for(let y=0;y<gy;y++)for(let x=0;x<gx;x++){const i=x+y*gx;if(m[i]&&((x>0&&walls[i-1])||(x<gx-1&&walls[i+1])||(y>0&&walls[i-gx])||(y<gy-1&&walls[i+gx])))edge.push(i)}
     const st=Math.max(1,Math.floor(edge.length/240)),seen=new Set();let tot=0,match=0;
     for(let k=0;k<edge.length;k+=st){const i=edge[k],q=nearestStruct({x:(i%gx+.5)*res,y:(Math.floor(i/gx)+.5)*res},res*3+.8);if(q){tot++;if(ids.has(q.L.p.id)){match++;seen.add(q.L.p.id)}}}
@@ -2184,12 +2352,14 @@ function syncPanel(){
 function renderLayers(){const el=$('#layers');
   let lastG=null;const head=p=>{if(!p.g||p.g===lastG){lastG=p.g||null;return''}lastG=p.g;const mem=S.paths.filter(q=>q.g===p.g);
     return`<div class="lay grp ${mem.every(q=>sel.has(q.id))?'sel':''}" data-g="${p.g}"><span class="eye">▾</span><span class="nm">组合 Group</span><small>${mem.length} 条</small></div>`};
-  el.innerHTML=S.paths.slice().reverse().map(p=>head(p)+`<div class="lay ${p.g?'in':''} ${sel.has(p.id)?'sel':''}" data-id="${p.id}"><span class="eye" data-eye="${p.id}">${p.visible?'●':'○'}</span><span class="sw" style="background:${p.color}"></span><span class="nm" data-nm="${p.id}">${p.name.replace(/</g,'&lt;')}</span><small>${rowLabel(p)}</small></div>`).join('')||'<div class="note" style="padding:6px">还没有路径。用钢笔 Pen (P) 或弯度钢笔 Curvature (C) 画结构线。</div>';
-  el.innerHTML+=S.fills.slice().reverse().map(f=>`<div class="lay ${selFills.has(f.id)?'sel':''}" data-fid="${f.id}"><span class="eye" data-feye="${f.id}">${f.visible!==false?'●':'○'}</span><span class="sw" style="background:${f.color}"></span><span class="nm">填充 Fill</span><small>${FT[f.type].zh}</small></div>`).join('')}
-$('#layers').addEventListener('click',e=>{const fe=e.target.closest('[data-feye]');if(fe){const f=getFill(fe.dataset.feye);hist();f.visible=f.visible===false;invalidate();renderLayers();return}
+  el.innerHTML=S.paths.slice().reverse().map(p=>head(p)+`<div class="lay ${p.g?'in':''} ${p.lock?'locked':''} ${sel.has(p.id)?'sel':''}" data-id="${p.id}"><span class="eye" data-eye="${p.id}">${p.visible?'●':'○'}</span><span class="sw" style="background:${p.color}"></span><span class="nm" data-nm="${p.id}">${p.name.replace(/</g,'&lt;')}</span><small>${p.lay?(p.lay>0?'↑':'↓')+Math.abs(p.lay)+' ':''}${rowLabel(p)}</small><span class="lk" data-lk="${p.id}" title="${L('锁定 / 解锁','Lock / unlock')}">${p.lock?'🔒':'🔓'}</span></div>`).join('')||'<div class="note" style="padding:6px">还没有路径。用钢笔 Pen (P) 或弯度钢笔 Curvature (C) 画结构线。</div>';
+  el.innerHTML+=S.fills.slice().reverse().map(f=>`<div class="lay ${f.lock?'locked':''} ${selFills.has(f.id)?'sel':''}" data-fid="${f.id}"><span class="eye" data-feye="${f.id}">${f.visible!==false?'●':'○'}</span><span class="sw" style="background:${f.color}"></span><span class="nm">填充 Fill</span><small>${f.lay?(f.lay>0?'↑':'↓')+Math.abs(f.lay)+' ':''}${FT[f.type].zh}</small><span class="lk" data-lk="${f.id}" title="${L('锁定 / 解锁','Lock / unlock')}">${f.lock?'🔒':'🔓'}</span></div>`).join('')}
+$('#layers').addEventListener('click',e=>{const lb=e.target.closest('[data-lk]');if(lb){const q=getPath(lb.dataset.lk)||getFill(lb.dataset.lk);if(q)setLock([q],!q.lock);return}
+  {const r=e.target.closest('.lay.locked');if(r&&!e.target.closest('[data-eye],[data-feye]')){toast(L('已锁定，点右边的锁解锁','Locked. Click the lock to unlock'));return}}
+  const fe=e.target.closest('[data-feye]');if(fe){const f=getFill(fe.dataset.feye);hist();f.visible=f.visible===false;invalidate();renderLayers();return}
   const fr=e.target.closest('[data-fid]');if(fr){const add=e.shiftKey,id=fr.dataset.fid;if(tool!=='fill')setTool('fill');pickFill(id,add);syncPanel();schedule();return}
   const eye=e.target.closest('[data-eye]');if(eye){const p=getPath(eye.dataset.eye);hist();p.visible=!p.visible;invalidate();renderLayers();return}
-  const gh=e.target.closest('[data-g]');if(gh){finishDrawing(true);const ids=S.paths.filter(q=>q.g===gh.dataset.g).map(q=>q.id);if(!e.shiftKey)sel=new Set();ids.forEach(i=>sel.add(i));selNode=null;syncPanel();schedule();return}
+  const gh=e.target.closest('[data-g]');if(gh){finishDrawing(true);const ids=S.paths.filter(q=>q.g===gh.dataset.g&&!q.lock).map(q=>q.id);selNodes.clear();if(!e.shiftKey)sel=new Set();ids.forEach(i=>sel.add(i));selNode=null;syncPanel();schedule();return}
   const row=e.target.closest('.lay');if(!row)return;finishDrawing(true);const id=row.dataset.id;if(e.shiftKey){sel.has(id)?sel.delete(id):sel.add(id)}else sel=new Set([id]);selNode=null;syncPanel();schedule()});
 $('#layers').addEventListener('dblclick',e=>{const nm=e.target.closest('[data-nm]');if(!nm)return;const p=getPath(nm.dataset.nm);const v=prompt('路径名称 Path name',p.name);if(v){hist();p.name=v;renderLayers()}});
 
@@ -2316,14 +2486,14 @@ async function optimizeStamps(){const list=S.stamps||[];if(!list.length){toast(L
   toast(L(`素材已压缩：${(before/1048576).toFixed(1)} MB → ${(after/1048576).toFixed(1)} MB`,`Assets shrunk: ${(before/1048576).toFixed(1)} MB → ${(after/1048576).toFixed(1)} MB`))}
 function delStamp(id){hist();S.stamps=S.stamps.filter(s=>s.id!==id);delete stampImgs[id];if(selStamp===id)selStamp=null;stampVer++;schedule();syncPanel();autosave()}
 function flipStamp(id,ax){const st=getStamp(id);if(!st)return;hist();if(ax==='h')st.fh=!st.fh;else st.fv=!st.fv;stampVer++;invalidate();syncPanel();autosave()}
-function dupStamp(id){const st=getStamp(id);if(!st)return;hist();const c=Object.assign({},st);c.id=uid();const off=Math.min(S.W,S.H)*0.06;c.x=st.x+off;c.y=st.y+off;S.stamps.push(c);stampImgs[c.id]=stampImgs[st.id];selStamp=c.id;stampVer++;invalidate();syncPanel();autosave()}
+function dupStamp(id){const st=getStamp(id);if(!st)return;hist();const c=Object.assign({},st);c.id=uid();delete c.lock;const off=Math.min(S.W,S.H)*0.06;c.x=st.x+off;c.y=st.y+off;S.stamps.push(c);stampImgs[c.id]=stampImgs[st.id];selStamp=c.id;stampVer++;invalidate();syncPanel();autosave()}
 let stampAlphaCache={};
 function stampAlphaAt(st,lx,ly){const im=stampImgs[st.id];if(!im||!im.complete||!im.width)return 1;/* 图没解码好时按命中处理 */
   let c=stampAlphaCache[st.id];if(!c||c.src!==st.src){const AW=56,AH=Math.max(1,Math.round(56*(im.height/im.width||1))),cv2=mkCanvas(AW,AH),x=cv2.getContext('2d');x.drawImage(im,0,0,AW,AH);c={src:st.src,AW,AH,data:x.getImageData(0,0,AW,AH).data};stampAlphaCache[st.id]=c}
   if(st.fh)lx=1-lx;if(st.fv)ly=1-ly;const px=Math.max(0,Math.min(c.AW-1,Math.floor(lx*c.AW))),py=Math.max(0,Math.min(c.AH-1,Math.floor(ly*c.AH)));return c.data[(py*c.AW+px)*4+3]/255}
-function hitStamp(pt){for(let i=S.stamps.length-1;i>=0;i--){const st=S.stamps[i],h=stampH(st),cx=st.x+st.w/2,cy=st.y+h/2;let dx=pt.x-cx,dy=pt.y-cy;if(st.rot){const a=-st.rot*Math.PI/180,c=Math.cos(a),si=Math.sin(a),rx=dx*c-dy*si,ry=dx*si+dy*c;dx=rx;dy=ry;}
+function hitStamp(pt,locked){for(const st of[...S.stamps].reverse().sort((a,b)=>!!a.under-!!b.under)){if(st.lock&&!locked)continue;const h=stampH(st),cx=st.x+st.w/2,cy=st.y+h/2;let dx=pt.x-cx,dy=pt.y-cy;if(st.rot){const a=-st.rot*Math.PI/180,c=Math.cos(a),si=Math.sin(a),rx=dx*c-dy*si,ry=dx*si+dy*c;dx=rx;dy=ry;}
   if(Math.abs(dx)<=st.w/2&&Math.abs(dy)<=h/2){const lx=(dx+st.w/2)/st.w,ly=(dy+h/2)/h;if(stampAlphaAt(st,lx,ly)>0.08)return st}}return null}
-function drawStamps(){const list=S.stamps||[];if(!list.length)return;ctx.globalAlpha=1;
+function drawStamps(under){const list=(S.stamps||[]).filter(s=>!!s.under===!!under);if(!list.length)return;ctx.globalAlpha=1;
   const one=(st,dx,dy)=>{const im=stampImgs[st.id];if(!im||!im.complete||!im.width)return;const hh=stampH(st),w2=st.w*V.s/2,h2=hh*V.s/2;ctx.save();ctx.translate(sX(st.x+st.w/2+dx),sY(st.y+hh/2+dy));if(st.rot)ctx.rotate(st.rot*Math.PI/180);if(st.fh||st.fv)ctx.scale(st.fh?-1:1,st.fv?-1:1);ctx.drawImage(im,-w2,-h2,w2*2,h2*2);ctx.restore();};
   const w=cv.width/dpr,h=cv.height/dpr,vx0=-V.ox/V.s,vy0=-V.oy/V.s,vx1=(w-V.ox)/V.s,vy1=(h-V.oy)/V.s;
   if(S.mode==='piece'){for(const st of list){const hh=stampH(st);if(st.x+st.w<vx0||st.x>vx1||st.y+hh<vy0||st.y>vy1)continue;one(st,0,0)}return;}
@@ -2367,6 +2537,10 @@ function drawStampsTiled(){const list=S.stamps||[];if(!list.length){stampTile=nu
   ctx.imageSmoothingEnabled=true;ctx.globalAlpha=1;
   for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){const[dx,dy]=latOff(i,j);ctx.drawImage(stampTile,sX(dx),sY(dy),W*V.s,H*V.s);}}
 /* 成品导出：PNG 素材是平面图，没有立体数据——按它的 alpha 轮廓生成浮雕（边缘倒角），烘进法线图和高度图，让素材在 CLO 里也有起伏。就地修改传入的 normC / heightC */
+/* 垫在线下面的素材：先烘浮雕，再把蕾丝本身的法线和高度盖回去 */
+function bakeAllRelief(rr,rw,rh,list){const un=list.filter(s=>s.under),up=list.filter(s=>!s.under);
+  if(un.length&&rr.n&&rr.h){const cut=c=>{const o=mkCanvas(c.width,c.height),x=o.getContext('2d');x.drawImage(c,0,0);x.globalCompositeOperation='destination-in';x.drawImage(rr.c,0,0,c.width,c.height);return o},a=cut(rr.n),b=cut(rr.h);bakeStampRelief(rr.n,rr.h,rw,rh,un);rr.n.getContext('2d').drawImage(a,0,0);rr.h.getContext('2d').drawImage(b,0,0)}
+  if(up.length)bakeStampRelief(rr.n,rr.h,rw,rh,up)}
 function bakeStampRelief(normC,heightC,rw,rh,list){if(!list||!list.length||!normC||!heightC)return;const w=normC.width,h=normC.height,sx=w/rw,sy=h/rh;
   const hc=mkCanvas(w,h),hx=hc.getContext('2d');hx.fillStyle='#000';hx.fillRect(0,0,w,h);const tmp=mkCanvas(1,1),tx=tmp.getContext('2d');
   for(const st of list){const im=stampImgs[st.id];if(!im||!im.complete||!im.width)continue;const sh=stampH(st),bw=Math.max(1,Math.round(st.w*sx)),bh=Math.max(1,Math.round(sh*sy));
@@ -2384,10 +2558,12 @@ function bakeStampRelief(normC,heightC,rw,rh,list){if(!list||!list.length||!norm
 /* 导出时把素材合成在蕾丝之上（素材在表面，网底填充在下），与屏幕显示一致 */
 function composeStamps(laceCanvas,rx,ry,rw,rh,stampsList){const list=stampsList||S.stamps;if(!list||!list.length)return laceCanvas;
   const w=laceCanvas.width,h=laceCanvas.height,sx=w/rw,sy=h/rh,out=mkCanvas(w,h),x=out.getContext('2d');x.imageSmoothingQuality='high';
-  x.drawImage(laceCanvas,0,0);/* 先铺蕾丝（含网底填充+线），再把素材画在它之上，素材不再被盖住 */
-  for(const st of list){const im=stampImgs[st.id];if(!im||!im.complete||!im.width)continue;const sh=stampH(st);
+  const put=list=>{for(const st of list){const im=stampImgs[st.id];if(!im||!im.complete||!im.width)continue;const sh=stampH(st);
     const offs=offsetsFor({x1:st.x,y1:st.y,x2:st.x+st.w,y2:st.y+sh},rx,ry,rw,rh);/* 按导出区域动态平铺，跨单元也完整 */
-    for(const[dx,dy]of offs){x.save();x.translate((st.x+dx+st.w/2-rx)*sx,(st.y+dy+sh/2-ry)*sy);if(st.rot)x.rotate(st.rot*Math.PI/180);if(st.fh||st.fv)x.scale(st.fh?-1:1,st.fv?-1:1);x.drawImage(im,-st.w*sx/2,-sh*sy/2,st.w*sx,sh*sy);x.restore();}}
+    for(const[dx,dy]of offs){x.save();x.translate((st.x+dx+st.w/2-rx)*sx,(st.y+dy+sh/2-ry)*sy);if(st.rot)x.rotate(st.rot*Math.PI/180);if(st.fh||st.fv)x.scale(st.fh?-1:1,st.fv?-1:1);x.drawImage(im,-st.w*sx/2,-sh*sy/2,st.w*sx,sh*sy);x.restore();}}};
+  put(list.filter(s=>s.under));
+  x.drawImage(laceCanvas,0,0);/* 先铺蕾丝（含网底填充+线），再把素材画在它之上，素材不再被盖住 */
+  put(list.filter(s=>!s.under));
   return out}
 $('#symType').addEventListener('change',e=>setSym({type:e.target.value}));
 num($('#symN'),v=>setSym({n:Math.max(2,Math.min(24,Math.round(v)))}));num($('#symCX'),v=>setSym({cx:v}));num($('#symCY'),v=>setSym({cy:v}));
@@ -2447,7 +2623,7 @@ $('#libGrid').addEventListener('click',e=>{const x=e.target.closest('[data-libx]
 $('#libGrid').addEventListener('dblclick',e=>{const it=e.target.closest('[data-lib]');if(it)renameLibItem(it.dataset.lib)});
 $('#stampLoad').onclick=()=>$('#stampIn').click();
 $('#stampIn').addEventListener('change',e=>{if(e.target.files.length)importStampFiles([...e.target.files]);e.target.value=''});
-$('#stampGrid').addEventListener('click',e=>{const x=e.target.closest('[data-stampx]');if(x){e.stopPropagation();delStamp(x.dataset.stampx);return}const it=e.target.closest('[data-stamp]');if(it){selStamp=it.dataset.stamp;setTool('select');schedule();syncPanel()}});
+$('#stampGrid').addEventListener('click',e=>{const x=e.target.closest('[data-stampx]');if(x){e.stopPropagation();delStamp(x.dataset.stampx);return}const it=e.target.closest('[data-stamp]');if(it){if(getStamp(it.dataset.stamp)?.lock){toast(L('这个素材锁定了，在画布上右键可解锁','Locked. Right-click it on the canvas to unlock'));return}selStamp=it.dataset.stamp;setTool('select');schedule();syncPanel()}});
 $('#stampDel').onclick=()=>{if(selStamp)delStamp(selStamp)};
 num($('#stampW'),v=>{const st=getStamp(selStamp);if(st){hist();st.w=Math.max(1,v);stampVer++;schedule();autosave()}});
 num($('#stampRot'),v=>{const st=getStamp(selStamp);if(st){hist();st.rot=((v%360)+360)%360;stampVer++;schedule();autosave()}});
@@ -2473,8 +2649,7 @@ function ungroup(){if(!sel.size)return;hist();for(const p of targets())delete p.
 $('#btnGroup').onclick=group;$('#btnUngroup').onclick=ungroup;
 $('#btnDup').onclick=()=>duplicate();$('#btnDel').onclick=()=>{selNode=null;const t=tool;tool='select';deleteSel();tool=t};
 $('#btnClose').onclick=()=>{if(!sel.size)return;hist();for(const p of targets())if(p.nodes.length>2||p.closed)p.closed=!p.closed;invalidate();syncPanel()};
-function reorder(d){if(!sel.size)return;hist();const idx=S.paths.map((p,i)=>sel.has(p.id)?i:-1).filter(i=>i>=0);
-  if(d>0)idx.reverse();for(const i of idx){const j=i+d;if(j<0||j>=S.paths.length||sel.has(S.paths[j].id))continue;[S.paths[i],S.paths[j]]=[S.paths[j],S.paths[i]]}invalidate();syncPanel()}
+function reorder(d){if(sel.size)restack(targets(),d)}
 $('#btnUp').onclick=()=>reorder(1);$('#btnDown').onclick=()=>reorder(-1);
 
 /* ============ 顶栏 ============ */
@@ -2486,6 +2661,8 @@ function setBg(v){opt.bg=v;syncBg();schedule();try{localStorage.setItem('lace-st
 function syncBg(){const sel=$('#bgSel'),known=[...sel.options].some(o=>o.value===opt.bg&&o.value!=='custom');sel.value=known?opt.bg:'custom';if(opt.bg!=='checker')$('#bgColor').value=opt.bg}
 $('#bgSel').addEventListener('change',e=>{if(e.target.value==='custom'){$('#bgColor').click();syncBg();return}setBg(e.target.value)});
 $('#bgColor').addEventListener('input',e=>setBg(e.target.value));
+$('#optSnap').checked=opt.snap=(()=>{try{return localStorage.getItem('lace-studio-snap')!=='0'}catch(_){return true}})();
+$('#optSnap').addEventListener('change',e=>{opt.snap=e.target.checked;hoverSnap=null;try{localStorage.setItem('lace-studio-snap',opt.snap?'1':'0')}catch(_){}schedule()});
 $('#optDim').addEventListener('change',e=>{opt.dim=e.target.checked;schedule()});
 $('#optNormal').addEventListener('change',e=>{opt.normal=e.target.checked;dirty=true;schedule()});
 function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
@@ -2555,7 +2732,7 @@ async function openExport(){finishDrawing(true);const dlg=$('#exportDlg');const 
   try{const t0=performance.now();const rr=renderRegion(0,0,sup.w,sup.h,pxW,pxH,2);
     let baseC=rr.c;
     const _st=[...(S.stamps||[]),...arrayVirtualStamps(S.arrays)];
-    if(_st.length)bakeStampRelief(rr.n,rr.h,sup.w,sup.h,_st);
+    if(_st.length)bakeAllRelief(rr,sup.w,sup.h,_st);
     if(S.mode==='piece'){clipCanvasToPiece(rr.c);clipCanvasToPiece(rr.n);clipCanvasToPiece(rr.h);baseC=composeStamps(rr.c,0,0,sup.w,sup.h,_st);clipCanvasToPiece(baseC)}
     else baseC=composeStamps(rr.c,0,0,sup.w,sup.h,_st);
     EX={base:baseC,normal:rr.n,height:rr.h,opacity:opacityFrom(baseC),w:sup.w,h:sup.h,pxW,pxH,errs:r.errs.length};
@@ -2600,7 +2777,7 @@ function renderPieceSet(i){const p=S.pieces[i];
   S.pieceActive=i;S.paths=doc.paths||[];S.fills=doc.fills||[];S.motif=doc.motif||null;S.W=p.w;S.H=p.h;sceneVer++;
   const pxW=Math.round(S.exp.px),pxH=Math.max(1,Math.round(S.exp.px/p.w*p.h));
   exporting=true;
-  const _st=[...(doc.stamps||[]),...arrayVirtualStamps(doc.arrays)];const rr=renderRegion(0,0,p.w,p.h,pxW,pxH,2);if(_st.length)bakeStampRelief(rr.n,rr.h,p.w,p.h,_st);clipCanvasToPiece(rr.c);clipCanvasToPiece(rr.n);clipCanvasToPiece(rr.h);
+  const _st=[...(doc.stamps||[]),...arrayVirtualStamps(doc.arrays)];const rr=renderRegion(0,0,p.w,p.h,pxW,pxH,2);if(_st.length)bakeAllRelief(rr,p.w,p.h,_st);clipCanvasToPiece(rr.c);clipCanvasToPiece(rr.n);clipCanvasToPiece(rr.h);
   let baseC=composeStamps(rr.c,0,0,p.w,p.h,_st);clipCanvasToPiece(baseC);
   exporting=false;
   const set={base:baseC,normal:rr.n,height:rr.h,opacity:opacityFrom(baseC)};
@@ -2752,7 +2929,7 @@ function edgeMake(info,s0,Ln,dir){Ln=Math.max(1,Math.min(Ln,info.per-0.01));cons
   const np=newPath(nodes,false,{name:L('轮廓段 ','Edge ')+fmt(Ln)+'mm',sym:{type:'none',n:6,cx:S.W/2,cy:S.H/2}});
   sel=new Set([np.id]);selNode=null;edgePick=null;edgePreview=null;invalidate();syncPanel();updateHint();toast(L('已生成 ','Made ')+fmt(Ln)+'mm '+L('轮廓结构线','edge line'));return np}
 function splitPathAt(pid,idx){const p=getPath(pid);if(!p)return;const n=p.nodes.length;if(n<3){toast(L('点太少，断不开','Too few points to split'));return}hist();
-  const mk=(nds)=>{const np=newPath(nds.map(clone),false,{name:p.name,color:p.color,sheen:p.sheen,yarn:p.yarn,thick:p.thick,sym:clone(p.sym)});if(p.row){np.row=clone(p.row);delete np.row.base}if(p.ss!=null)np.ss=p.ss;if(p.vary!=null)np.vary=p.vary;if(p.prof){np.prof=p.prof;np.profZ=p.profZ}return np};
+  const mk=(nds)=>{const np=newPath(nds.map(clone),false,{cp:p.cp,lay:p.lay,g:p.g,name:p.name,color:p.color,sheen:p.sheen,yarn:p.yarn,thick:p.thick,sym:clone(p.sym)});if(p.row){np.row=clone(p.row);delete np.row.base}if(p.ss!=null)np.ss=p.ss;if(p.vary!=null)np.vary=p.vary;if(p.prof){np.prof=p.prof;np.profZ=p.profZ}return np};
   const i=S.paths.indexOf(p);S.paths.splice(i,1);
   if(p.closed){const order=[];for(let k=0;k<=n;k++)order.push(p.nodes[(idx+k)%n]);mk(order)}
   else{if(idx<=0||idx>=n-1){S.paths.splice(i,0,p);toast(L('这个点在线头，断不开（选中间的点）','Pick a middle point to split'));return}mk(p.nodes.slice(0,idx+1));mk(p.nodes.slice(idx))}
